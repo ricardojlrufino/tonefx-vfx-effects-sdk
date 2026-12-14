@@ -54,6 +54,8 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 
 | Message | What to do |
 |---|---|
+| porting somebody's published effect to another pedal | follow https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk/blob/main/docs/porting.md |
+| "does not publish its source" | a closed effect: the person asks for firmware developer (`fwdev`) access with "Solicitar Acesso" |
 | "cannot publish yet" or "needs publishing access" | the person asks for it with "Solicitar Acesso" on the marketplace; an administrator grants it |
 | "not signed in" or "sign-in is no longer valid" | `vfx-sdk logout`, then `vfx-sdk login` |
 | "the id ... belongs to ..." | change `"id"` in `manifest.json` to another `0x7F......`, build, preview again |

@@ -4,6 +4,7 @@ marketplace's own rules. Skipped unless they run (auth, firestore, storage, proj
 VFX_SDK_EMULATOR=1; see docs/publishing.md. The form post of the sign-in page is sent here the same way."""
 import json
 import os
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -136,3 +137,84 @@ def test_a_source_outside_c_files_is_refused(tmp_path):
     (tmp_path / 'fx').mkdir()
     with pytest.raises(SdkError):
         package.source_text(str(tmp_path / 'fx'), ['../secret.json'])
+
+
+def test_fwdev_ports_a_private_effect(env, tmp_path, monkeypatch, capsys):
+    """the author sends, the effect is put on the shelf as an admin would, a `fwdev` downloads and sends the port"""
+    from tonefx_vfx import marketplace
+    author, author_token = person(env, ['publish'])
+    _, dev_token = person(env, ['fwdev'])
+    assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
+    monkeypatch.chdir(tmp_path / 'ws')
+    name = 'fx-' + uuid.uuid4().hex[:8]
+    assert run(capsys, 'new', name, '--template', 'drive')[0] == 0
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', author_token)
+    assert run(capsys, 'preview', name)[0] == 0
+    code, out = run(capsys, 'publish', name, '--description', 'A private drive for testing.', '--yes')
+    assert code == 0, out
+
+    fb = marketplace.Firebase(env, author_token)
+    sent, = fb.query('submissions', authorId=author)
+    owner = {'Authorization': 'Bearer owner'}
+
+    def admin(path, fields):
+        marketplace.request('%sprojects/%s/databases/(default)/documents/%s' % (env.firestore, PROJECT, path),
+                            json.dumps({'fields': {k: marketplace.encode(v) for k, v in fields.items()}}).encode(),
+                            headers=owner, method='PATCH')
+    listed = {k: sent[k] for k in ('name', 'slot', 'fxid', 'description', 'price', 'license', 'openSource', 'knobs',
+                                   'params', 'target', 'version', 'authorId')}
+    admin('effects/' + sent['pubId'], dict(listed, author=sent['authorName'], targets=['gp150'], di=sent['di'],
+                                           previewInfo=sent['preview'],
+                                           files={'vfx': 'gp150.vfx', 'preview': 'preview.mp3', 'source': None}))
+    admin('submissions/' + sent['id'], dict(sent, status='approved'))
+    path = urllib.parse.quote('published/%s/v1/preview.mp3' % sent['pubId'], safe='')
+    marketplace.request('%s?name=%s' % (env.storage, path), b'mp3', 'audio/mpeg', owner)
+
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', dev_token)
+    code, out = run(capsys, 'download', sent['pubId'], '--name', 'ported')
+    assert code == 0 and not out['openSource'], out
+    manifest = tmp_path / 'ws' / 'effects' / 'ported' / 'manifest.json'
+    m = json.loads(manifest.read_text())
+    m['targets']['pocketmaster'] = {'blocks': ['pre']}
+    manifest.write_text(json.dumps(m))
+    code, out = run(capsys, 'publish', 'ported', '--target', 'pocketmaster', '--yes')
+    assert code == 0 and out['result'].startswith('sent the pocketmaster port'), out
+    code, out = run(capsys, 'publish', 'ported', '--target', 'pocketmaster', '--yes')
+    assert code == 0 and out['result'].startswith('nothing to send'), out
+
+
+def test_changed_code_is_sent_as_a_derived_publication(env, tmp_path, monkeypatch, capsys):
+    from tonefx_vfx import marketplace, workspace
+    _, token = person(env, ['publish'])
+    assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
+    monkeypatch.chdir(tmp_path / 'ws')
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', token)
+    name, orig = 'fx-' + uuid.uuid4().hex[:8], 'orig-' + uuid.uuid4().hex[:6]
+    assert run(capsys, 'new', name, '--template', 'drive')[0] == 0
+    folder = tmp_path / 'ws' / 'effects' / name
+    source = (folder / 'effect.c').read_bytes()
+    owner = {'Authorization': 'Bearer owner'}
+    listed = {'name': 'Orig', 'author': 'Ana', 'authorId': 'ana', 'fxid': '0x7f000001', 'version': 1, 'openSource': True,
+              'license': 'GPL-3.0-only', 'target': 'gp150', 'files': {'source': 'effect.c'}}
+    marketplace.request('%sprojects/%s/databases/(default)/documents/effects/%s' % (env.firestore, PROJECT, orig),
+                        json.dumps({'fields': {k: marketplace.encode(v) for k, v in listed.items()}}).encode(),
+                        headers=owner, method='PATCH')
+    path = urllib.parse.quote('published/%s/v1/effect.c' % orig, safe='')
+    marketplace.request('%s?name=%s' % (env.storage, path), source, 'text/plain', owner)
+    (folder / 'port.json').write_text(json.dumps({'pubId': orig, 'version': 1}))
+    (folder / 'effect.c').write_bytes(source + b'// adapted\n')
+    m = json.loads((folder / 'manifest.json').read_text())
+    m['targets']['pocketmaster'] = {'blocks': ['pre']}
+    (folder / 'manifest.json').write_text(json.dumps(m))
+
+    what = ['publish', name, '--derived', '--target', 'pocketmaster', '--description', 'Adapted drive for testing.', '--yes']
+    assert run(capsys, 'preview', name)[0] == 0
+    code, out = run(capsys, *what)
+    assert code == 1 and '--target pocketmaster' in out['error'], out
+    assert run(capsys, 'preview', name, '--target', 'pocketmaster')[0] == 0
+    code, out = run(capsys, *what)
+    assert code == 0 and out['result'] == 'sent version 1 for review', out
+    fb = marketplace.Firebase(env, token)
+    sent, = fb.query('submissions', authorId=fb.uid)
+    assert sent['derivedFrom']['pubId'] == orig and sent['license'] == 'GPL-3.0-only'
+    assert sent['target'] == 'pocketmaster' and sent['files']['vfx'] == 'pocketmaster.vfx'

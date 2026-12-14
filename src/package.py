@@ -21,7 +21,8 @@ from . import SdkError, build as builds, preview
 PRICE_MAX = 999.99
 # the licences the marketplace lists (fx-studio, package.py)
 LICENSES = ('MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'MPL-2.0', 'GPL-2.0-or-later', 'GPL-3.0-or-later',
-            'LGPL-3.0-or-later', 'AGPL-3.0-or-later', 'CC0-1.0', 'Unlicense')
+            'LGPL-3.0-or-later', 'AGPL-3.0-or-later', 'CC0-1.0', 'Unlicense',
+            'GPL-2.0-only', 'GPL-3.0-only', 'LGPL-3.0-only', 'AGPL-3.0-only')      # published ones carry these too
 DESC_MIN, DESC_MAX = 10, 1000
 COVER, COVER_MAX = 'cover.webp', 100 * 1024
 # characters that make code read differently from what it is (bidi overrides) or hide it; the reviewer must see them flagged
@@ -95,8 +96,9 @@ def source_text(effect_dir, sources):
     return out[0][1] if len(out) == 1 else ''.join('/* ==== %s ==== */\n%s\n' % x for x in out)
 
 
-def pack(effect_dir, workspace_build, out_dir, tested=False, **said):
-    """-> (meta, {file name: bytes}), also written to out_dir. `tested`: the author says they heard it on the pedal"""
+def pack(effect_dir, workspace_build, out_dir, tested=False, target=None, derived=None, **said):
+    """-> (meta, {file name: bytes}), also written to out_dir. `tested`: the author says they heard it on the pedal.
+    The pedal is the one previewed; `derived`: the publication this one was made from (port.derived_from)"""
     effect_dir = os.path.abspath(effect_dir)
     name = os.path.basename(effect_dir)
     d = details(effect_dir, **said)
@@ -107,7 +109,12 @@ def pack(effect_dir, workspace_build, out_dir, tested=False, **said):
         raise SdkError(stale)
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
-    path, manifest, raw = preview.built(effect_dir, out_dir)
+    heard_on = info.get('target', preview.TARGET)
+    if target and target != heard_on:
+        raise SdkError('the preview was made for %s: run "vfx-sdk preview %s --target %s" and listen to it'
+                       % (heard_on, name, target))
+    target = heard_on
+    path, manifest, raw = preview.built(effect_dir, out_dir, target)
     sha = hashlib.sha256(raw).hexdigest()
     if info['sha256'] != sha:
         raise SdkError('the effect changed since the preview: ' + stale)
@@ -116,8 +123,8 @@ def pack(effect_dir, workspace_build, out_dir, tested=False, **said):
     doc = json.loads(vfx)
     os.remove(path)
     text = source_text(effect_dir, builds.authoring(effect_dir)['sources'])
-    profile = builds.targets()[preview.TARGET]
-    files = {'vfx': preview.TARGET + '.vfx', 'preview': 'preview.mp3', 'manifest': 'manifest.json', 'source': 'effect.c'}
+    profile = builds.targets()[target]
+    files = {'vfx': target + '.vfx', 'preview': 'preview.mp3', 'manifest': 'manifest.json', 'source': 'effect.c'}
     with open(mp3, 'rb') as f:
         sound = f.read()
     shown = {k: v for k, v in doc.items() if k != 'builds'}
@@ -129,13 +136,15 @@ def pack(effect_dir, workspace_build, out_dir, tested=False, **said):
     params = [{k: p.get(k) for k in ('name', 'min', 'max', 'default')} for p in manifest['params']]
     meta = {
         'pubId': publication_id(effect_dir, manifest['name']), 'name': manifest['name'], 'slot': manifest['menu'],
-        'fxid': '0x%08x' % int(manifest['id'], 16), 'target': preview.TARGET, 'description': d['description'],
+        'fxid': '0x%08x' % int(manifest['id'], 16), 'target': target, 'description': d['description'],
         'price': d['price'], 'openSource': bool(d['license']), 'license': d['license'],
         'knobs': [p['name'] for p in params], 'params': params, 'dsp': manifest.get('cost'),
         'flashKB': round(len(raw) / 1024, 2), 'ramKB': round(info['bufferBytes'] / 1024, 2) if info['bufferBytes'] else None,
         'sha256': sha, 'preview': info['preview'], 'di': info['di'], 'files': files, 'flags': flags,
         'pedals': [p['model'] for p in profile['firmware']],
     }
+    if derived:
+        meta['derivedFrom'] = derived
     cover = os.path.join(effect_dir, COVER)
     if os.path.isfile(cover):
         with open(cover, 'rb') as f:

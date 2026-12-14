@@ -19,12 +19,19 @@ def clips():
     return {f[:-5]: f[:-5].title() for f in sorted(os.listdir(AUDIO)) if f.endswith('.flac')}
 
 
-def built(effect_dir, work):
-    """the gp150 build of the effect -> (.vfx path, resolved manifest, container)"""
-    out = builds.build(effect_dir, work, [TARGET])
+def target_of(effect_dir):
+    """the pedal a listing is about: gp150 when the manifest builds for it, else its first one"""
+    wanted = list(builds.authoring(effect_dir).get('targets', {}))
+    return TARGET if not wanted or TARGET in wanted else wanted[0]
+
+
+def built(effect_dir, work, target=None):
+    """the build of the effect for one pedal -> (.vfx path, resolved manifest, container)"""
+    target = target or target_of(effect_dir)
+    out = builds.build(effect_dir, work, [target])
     if not out['file']:
-        raise SdkError('it does not build for the %s: %s' % (TARGET, out['targets'][0]['message']))
-    manifest, raw = builds.container(out['file'], TARGET)
+        raise SdkError('it does not build for the %s: %s' % (target, out['targets'][0]['message']))
+    manifest, raw = builds.container(out['file'], target)
     return out['file'], manifest, raw
 
 
@@ -50,14 +57,15 @@ def _load(source):
     return numpy, soundfile, x, {'alias': alias, 'name': label, 'seconds': round(len(x) / RATE, 3)}
 
 
-def render(effect_dir, out_dir, clip=None, knobs=None):
+def render(effect_dir, out_dir, clip=None, knobs=None, target=None):
     """-> {'mp3', 'info': the .json beside it}"""
     use_spec()
     import hashlib
     import vfxhost
     name = os.path.basename(os.path.abspath(effect_dir))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        _, manifest, raw = built(effect_dir, tmp)
+        target = target or target_of(effect_dir)
+        _, manifest, raw = built(effect_dir, tmp, target)
         source = builds.authoring(effect_dir)
         host = vfxhost.Host(vfxhost.build([os.path.join(effect_dir, s) for s in source['sources']], os.path.join(tmp, 'host')))
         index = {p.name.decode('latin1'): i for i, p in enumerate(host.params())}
@@ -83,7 +91,7 @@ def render(effect_dir, out_dir, clip=None, knobs=None):
     mp3 = os.path.join(out_dir, name + '.mp3')
     soundfile.write(mp3, numpy.clip(numpy.array(channels, dtype=numpy.float32).T, -1.0, 1.0), RATE, format='MP3',
                     subtype='MPEG_LAYER_III', compression_level=0.3, bitrate_mode='VARIABLE')
-    info = {'sha256': hashlib.sha256(raw).hexdigest(), 'di': di,
+    info = {'sha256': hashlib.sha256(raw).hexdigest(), 'target': target, 'di': di,
             'preview': {'file': 'preview.mp3', 'format': 'mp3', 'channels': len(channels), 'rate': RATE,
                         'seconds': round(len(left) / RATE, 3), 'knobs': {k: round(v, 4) for k, v in values.items()}},
             'bufferBytes': host.d.buffer_size}

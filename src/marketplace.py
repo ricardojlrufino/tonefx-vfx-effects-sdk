@@ -12,6 +12,7 @@ For tests, VFX_SDK_EMULATOR=1 points everything to the local Firebase emulators
 import hashlib
 import json
 import os
+import secrets
 import time
 import urllib.error
 import urllib.parse
@@ -178,7 +179,7 @@ def withdraw(fb, owner, sid):
 def submit(fb, owner, author, meta, data, dry=False):
     """one package (meta, {file name: bytes}) into the review queue of `owner` -> what was done, in words"""
     pubid, files = meta['pubId'], meta['files']
-    mine = submissions(fb, owner, pubid)
+    mine = [s for s in submissions(fb, owner, pubid) if not s.get('port')]
     last = next((s for s in reversed(mine) if s['status'] != 'withdrawn'), None)
 
     def same(s):
@@ -202,3 +203,24 @@ def submit(fb, owner, author, meta, data, dry=False):
     doc = dict(meta, id=sid, version=version, status='pending', reason=None, authorId=owner, authorName=author, createdAt=now())
     fb.commit(('submissions/' + sid, doc, None), ('quota/' + owner, {'pending': pending_of(fb, owner) + 1, 'last': sid}, None))
     return 'sent version %d for review' % version
+
+
+def submit_port(fb, owner, author, meta, data, dry=False):
+    """a build for one more pedal of somebody's publication: same version, its own place in the queue"""
+    pubid, target, files = meta['pubId'], meta['port']['target'], meta['files']
+    version = int(fb.get('effects/' + pubid)['version'])
+    mine = [s for s in submissions(fb, owner, pubid) if (s.get('port') or {}).get('target') == target]
+    pending = [s for s in mine if s['status'] == 'pending']
+    if any(s['sha256'] == meta['sha256'] and s['version'] == version for s in pending):
+        return 'nothing to send: this port is already waiting for review'
+    if dry:
+        return 'would send the %s port of version %d' % (target, version)
+    for s in pending:
+        withdraw(fb, owner, s['id'])
+    sid = '%s.v%d.%s.%s' % (pubid, version, target, secrets.token_hex(4))        # a refused try keeps its own
+    for key, kind in KINDS:
+        if files.get(key):
+            fb.upload('submissions/%s/%s/%s' % (owner, sid, files[key]), data[files[key]], kind)
+    doc = dict(meta, id=sid, version=version, status='pending', reason=None, authorId=owner, authorName=author, createdAt=now())
+    fb.commit(('submissions/' + sid, doc, None), ('quota/' + owner, {'pending': pending_of(fb, owner) + 1, 'last': sid}, None))
+    return 'sent the %s port of version %d for review' % (target, version)

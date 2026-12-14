@@ -48,17 +48,18 @@ def save(data):
 
 
 class Session:
-    def __init__(self, fb, name, publish):
-        self.fb, self.owner, self.name, self.publish = fb, fb.uid, name, publish
+    def __init__(self, fb, name, publish, fwdev=False):
+        self.fb, self.owner, self.name, self.publish, self.fwdev = fb, fb.uid, name, publish, fwdev
 
     def as_dict(self):
-        return {'owner': self.owner, 'name': self.name, 'canPublish': self.publish}
+        return {'owner': self.owner, 'name': self.name, 'canPublish': self.publish, 'fwDev': self.fwdev}
 
 
 def _session(fb):
     profile = fb.get('users/' + fb.uid) or {}
     access = fb.get('access/' + fb.uid) or {}
-    return Session(fb, (profile.get('name') or 'Creator')[:60], 'publish' in access.get('features', []))
+    return Session(fb, (profile.get('name') or 'Creator')[:60], 'publish' in access.get('features', []),
+                   'fwdev' in access.get('features', []))
 
 
 def session():

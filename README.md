@@ -19,6 +19,7 @@ In this page:
 - [Start by hand](#start-by-hand): [toolchain](#toolchain), [workspace](#a-workspace), [commands](#commands)
 - [Writing an effect](docs/authoring.md)
 - [Publishing to ToneFX Hub](docs/publishing.md)
+- [Porting effects to another pedal](docs/porting.md), and the firmware developer permission
 - [Developing the SDK](DEVELOPING_SDK.md#developing-the-sdk)
 - [Another pedal or firmware](DEVELOPING_SDK.md#another-pedal-or-firmware)
 
@@ -97,6 +98,7 @@ effects/<name>/  manifest.json, effect.c, and optionally test.json, publish.json
 | `info FILE.vfx` | what a file holds |
 | `preview EFFECT [--clip C] [--set KNOB=V]` | an MP3 over a guitar clip |
 | `install EFFECT --slot N`, `install --list`, `install --restart` | a pedal over USB-MIDI (asks first) |
+| `download`, `publish --target` | port a published effect to another pedal ([porting](docs/porting.md)) |
 | `login`, `whoami`, `logout`, `publish`, `status`, `withdraw` | the marketplace ([publishing](docs/publishing.md)) |
 
 Every command takes `--json`.

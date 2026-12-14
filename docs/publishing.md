@@ -11,8 +11,12 @@ You need an account on the [marketplace](https://tonefx-hub.com/) with publishin
 administrator tests it and approves or refuses it. The marketplace distributes the gp150 build today.
 
 `--license` publishes the source under that licence; without it the source stays private (the reviewer reads it either
-way). `--tested-on-device` records that you heard this build on the pedal; without it the submission says it was not.
+way; so does a firmware developer with `fwdev`, to port it). `--tested-on-device` records that you heard this build on the pedal; without it the submission says it was not.
 `publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
+
+## Somebody else's effect
+
+Porting a published effect to another pedal, or publishing one made from it: [porting](porting.md).
 
 ## Signing in
 
