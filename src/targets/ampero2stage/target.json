@@ -1,0 +1,66 @@
+{
+  "spec": "0.2",
+  "id": "ampero2stage",
+  "abi": 1,
+  "cpu": {
+    "compiler": "cces",
+    "tool": "cc21k",
+    "flags": [
+      "-proc", "ADSP-21584",
+      "-si-revision", "any",
+      "-char-size-8",
+      "-double-size-32",
+      "-O",
+      "-Ov100",
+      "-c99"
+    ]
+  },
+  "audio": {
+    "rate": 48000,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 15
+  },
+  "provides": ["__lib_fdiv"],
+  "reserved": 0,
+  "blocks": {
+    "gate":   {"menu": "DYN",  "memory": {"fast": 32768, "large": 1048576}},
+    "pre":    {"menu": "FREQ", "memory": {"fast": 32768, "large": 1048576}},
+    "wah":    {"menu": "WAH",  "memory": {"fast": 32768, "large": 1048576}},
+    "drive":  {"menu": "DRV",  "memory": {"fast": 32768, "large": 1048576}},
+    "amp":    {"menu": "AMP",  "memory": {"fast": 32768, "large": 1048576}},
+    "eq":     {"menu": "EQ",   "memory": {"fast": 32768, "large": 1048576}},
+    "mod":    {"menu": "MOD",  "memory": {"fast": 32768, "large": 1048576}},
+    "delay":  {"menu": "DLY",  "memory": {"fast": 32768, "large": 4194304}},
+    "reverb": {"menu": "RVB",  "memory": {"fast": 32768, "large": 2097152}}
+  },
+  "binding": {
+    "adapter": "adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 65536
+  },
+  "midi": {
+    "port": "Ampero II Stage",
+    "open_command": null
+  },
+  "firmware": [
+    {
+      "model": "Ampero II Stage",
+      "version": "V1.7.0 (no VFX loader yet)",
+      "proof": {
+        "gate": "none",
+        "pre": "none",
+        "wah": "none",
+        "drive": "none",
+        "amp": "none",
+        "eq": "none",
+        "mod": "none",
+        "delay": "none",
+        "reverb": "none"
+      }
+    }
+  ]
+}

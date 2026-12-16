@@ -34,6 +34,7 @@ The contract behind it is the [VFX specification](https://github.com/ricardojlru
 | [`matribox2pro`](docs/targets/matribox2pro.md) | Sonicake Matribox II Pro running waveod | full | build, emulator only |
 | [`pocketmaster`](docs/targets/pocketmaster.md) | Sonicake Pocket Master (custom firmware) | experimental | build |
 | [`gp50`](docs/targets/gp50.md) | Valeton GP-50 | planned | none |
+| [`ampero2stage`](docs/targets/ampero2stage.md) | Hotone Ampero II Stage (SHARC+ DSP; needs CCES, no VFX firmware yet) | planned | none |
 
 ## Get started quickly by using your Agent
 
