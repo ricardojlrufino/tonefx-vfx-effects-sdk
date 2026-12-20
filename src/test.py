@@ -14,7 +14,7 @@ import tempfile
 from . import TARGETS, SdkError, build as builds, use_spec
 
 N, BLOCKS, BYPASS = 64, 900, (500, 600)
-EMULATED = ('gp150', 'matribox2pro')
+EMULATED = ('gp50', 'gp150', 'matribox2pro')
 
 
 def _load(target, name):
@@ -92,7 +92,8 @@ class _Matribox:
         return self.pedal.block(samples, self.knobs, enabled=enabled)[0]
 
 
-RUNNERS = {'gp150': _Gp150, 'matribox2pro': _Matribox}
+RUNNERS = {'gp50': lambda *args: _load('gp50', 'emulator').Runner(*args),
+           'gp150': _Gp150, 'matribox2pro': _Matribox}
 
 
 def run_target(effect_dir, target, work, check=True):
@@ -127,6 +128,11 @@ def run_target(effect_dir, target, work, check=True):
     host = vfxhost.Host(vfxhost.build([os.path.join(effect_dir, s) for s in source['sources']], os.path.join(work, 'host')))
     index = {p.name.decode('latin1'): i for i, p in enumerate(host.params())}
     granted = host.d.buffer_size
+    if target == 'gp50':
+        descriptor = builds.builder().descriptor_reader.describe(
+            [os.path.join(effect_dir, s) for s in source['sources']], os.path.join(work, 'grant'), source.get('cflags', []))
+        _, memory, _ = builds.builder().resolve_target(source, descriptor, profile)
+        granted = memory['buffer_bytes']
     if granted and pedal.buffer_limit is not None:
         granted = min(granted, pedal.buffer_limit)
     here = host.instance(rate=pedal.rate, buffer_bytes=granted or None,

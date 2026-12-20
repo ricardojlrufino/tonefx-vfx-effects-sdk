@@ -1,0 +1,170 @@
+{
+  "spec": "0.2",
+  "id": "gp50",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target",
+      "thumb-freestanding-eabihf",
+      "-mcpu=cortex_m4+vfp4d16sp",
+      "-mfloat-abi=hard",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-fno-trigraphs",
+      "-fno-common",
+      "-ffp-contract=off",
+      "-std=c11"
+    ]
+  },
+  "audio": {
+    "rate": 44100,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 8
+  },
+  "provides": [],
+  "reserved": 2048,
+  "blocks": {
+    "gate": {
+      "menu": "NR",
+      "index": 0,
+      "memory": {
+        "shared": 3072
+      },
+      "link": {
+        "window": [
+          "0x10000000",
+          3072
+        ]
+      }
+    },
+    "pre": {
+      "menu": "PRE",
+      "index": 1,
+      "memory": {
+        "shared": 11264
+      },
+      "link": {
+        "window": [
+          "0x10000c00",
+          11264
+        ]
+      }
+    },
+    "drive": {
+      "menu": "DST",
+      "index": 2,
+      "memory": {
+        "shared": 4096
+      },
+      "link": {
+        "window": [
+          "0x10003800",
+          4096
+        ]
+      }
+    },
+    "amp": {
+      "menu": "AMP",
+      "index": 3,
+      "memory": {
+        "shared": 11264
+      },
+      "link": {
+        "window": [
+          "0x10004800",
+          11264
+        ]
+      }
+    },
+    "eq": {
+      "menu": "EQ",
+      "index": 5,
+      "memory": {
+        "shared": 5120
+      },
+      "link": {
+        "window": [
+          "0x10008c00",
+          5120
+        ]
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 6,
+      "memory": {
+        "shared": 8192
+      },
+      "link": {
+        "window": [
+          "0x1000a000",
+          8192
+        ]
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 7,
+      "memory": {
+        "shared": 50176
+      },
+      "link": {
+        "window": [
+          "0x1000c000",
+          50176
+        ]
+      }
+    },
+    "reverb": {
+      "menu": "RVB",
+      "index": 8,
+      "memory": {
+        "shared": 28672
+      },
+      "link": {
+        "window": [
+          "0x10018400",
+          28672
+        ]
+      }
+    }
+  },
+  "binding": {
+    "adapter": "../_abi/vfx1/adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 65536
+  },
+  "midi": {
+    "port": "GP-50",
+    "length_bytes": 3
+  },
+  "firmware": [
+    {
+      "model": "GP-50",
+      "version": "V1.1.0 with VFX patch",
+      "proof": {
+        "gate": "build",
+        "pre": "build",
+        "drive": "build",
+        "amp": "build",
+        "eq": "build",
+        "mod": "build",
+        "delay": "build",
+        "reverb": "build"
+      }
+    }
+  ]
+}

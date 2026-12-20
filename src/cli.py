@@ -13,7 +13,7 @@ from . import SPEC_TOOLS, SdkError, __version__, build as builds, use_spec, work
 INSTALL = 'pip install "tonefx-vfx-sdk[%s]"'
 
 
-NO_RESTART = ('pocketmaster',)                 # firmwares without the optional command 0x1002
+NO_RESTART = ('pocketmaster', 'gp50')         # firmwares without the optional command 0x1002
 
 
 class Refused(SdkError):
@@ -167,6 +167,8 @@ def cmd_install(a):
         base += ['--open', midi['open_command']]
     if a.restart and a.target in NO_RESTART:
         raise SdkError('the %s firmware has no restart command: turn the pedal off and on' % a.target)
+    if a.target == 'gp50' and a.overwrite:
+        raise SdkError('GP-50 overwrite is disabled: erasing an occupied slot hangs the pedal')
     lost = 'Unsaved preset changes are lost.'
     steps = []
     if a.list:
@@ -189,8 +191,10 @@ def cmd_install(a):
     if a.restart:
         steps.append(['--restart'])
     ok, out = True, []
+    uploader = (os.path.join(builds.TARGETS, 'gp50', 'upload.py') if a.target == 'gp50'
+                else os.path.join(SPEC_TOOLS, 'upload.py'))
     for step in steps:                              # a failed write does not restart the pedal
-        r = subprocess.run([sys.executable, os.path.join(SPEC_TOOLS, 'upload.py'), *base, *step], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, uploader, *base, *step], capture_output=True, text=True)
         out.append((r.stdout + r.stderr).strip())
         ok = r.returncode == 0
         if not ok:
@@ -379,7 +383,7 @@ def parser():
     p.add_argument('--list', action='store_true', help='what the slots hold')
     p.add_argument('--restart', action='store_true', help='restart the pedal (after the write, or alone): the new effect is listed')
     p.add_argument('--port', help="the MIDI port (default: the target's)")
-    p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster'))
+    p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster', 'gp50'))
     p.add_argument('--yes', action='store_true', help='the person confirmed the write or the restart')
     p.add_argument('--overwrite', action='store_true', help='the person confirmed replacing what the slot holds')
     p = command('login', cmd_login, 'sign in with your marketplace account (in the browser)')
