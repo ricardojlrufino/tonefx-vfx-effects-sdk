@@ -10,7 +10,8 @@ from . import AUDIO, SdkError, build as builds, use_spec
 
 RATE = 48000
 TARGET = 'gp150'                                    # what the marketplace distributes today
-MAX_SECONDS, TAIL_SECONDS = 30.0, 3.0
+MAX_SECONDS, TAIL_SECONDS = 30.0, 3.0               # a listing's preview; the studio asks for more with seconds=
+LONGEST_SECONDS = 240.0                             # the most a preview may ask for, tail included
 SPACE_CLIP, OTHER_CLIP = 'Lunar', 'Cream'           # default: delays and reverbs, and the rest
 
 
@@ -35,7 +36,7 @@ def built(effect_dir, work, target=None):
     return out['file'], manifest, raw
 
 
-def _load(source):
+def _load(source, seconds):
     try:
         import numpy
         import soundfile
@@ -53,12 +54,16 @@ def _load(source):
     x, rate = soundfile.read(path, dtype='float64', always_2d=True)
     if rate != RATE:
         raise SdkError('%s: %d Hz; the clip must be %d Hz' % (path, rate, RATE))
-    x = x[:int((MAX_SECONDS - TAIL_SECONDS) * RATE), 0].tolist()
+    x = x[:int((seconds - TAIL_SECONDS) * RATE), 0].tolist()
     return numpy, soundfile, x, {'alias': alias, 'name': label, 'seconds': round(len(x) / RATE, 3)}
 
 
-def render(effect_dir, out_dir, clip=None, knobs=None, target=None):
-    """-> {'mp3', 'info': the .json beside it}"""
+def render(effect_dir, out_dir, clip=None, knobs=None, target=None, seconds=None):
+    """-> {'mp3', 'info': the .json beside it}. seconds: how long the preview may be, tail included (default 30 s;
+    at most LONGEST_SECONDS); the clip is cut there, so a longer clip is heard from its start up to that point"""
+    seconds = MAX_SECONDS if seconds is None else float(seconds)
+    if not 3.0 < seconds <= LONGEST_SECONDS:
+        raise SdkError('seconds must be between %g and %g, not %g' % (TAIL_SECONDS, LONGEST_SECONDS, seconds))
     use_spec()
     import hashlib
     import vfxhost
@@ -75,7 +80,7 @@ def render(effect_dir, out_dir, clip=None, knobs=None, target=None):
             if p is None or not p['min'] <= v <= p['max']:
                 raise SdkError('no knob %r with the value %g (%s)' % (key, v, ', '.join(values)))
             values[p['name']] = v
-        numpy, soundfile, x, di = _load(clip or (SPACE_CLIP if manifest['block'] in ('delay', 'reverb') else OTHER_CLIP))
+        numpy, soundfile, x, di = _load(clip or (SPACE_CLIP if manifest['block'] in ('delay', 'reverb') else OTHER_CLIP), seconds)
         inst = host.instance(rate=RATE, knobs={index[k]: v for k, v in values.items()})
         if inst.status:
             raise SdkError('the effect refused to start (init returned %d)' % inst.status)

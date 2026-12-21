@@ -153,7 +153,8 @@ def cmd_preview(a):
             knobs[name] = float(value)
         except ValueError:
             raise SdkError('--set takes NAME=NUMBER, not %r' % item)
-    out = preview.render(work.effect_dir(a.effect), os.path.join(work.build, 'preview'), a.clip, knobs, target=a.target)
+    out = preview.render(work.effect_dir(a.effect), os.path.join(work.build, 'preview'), a.clip, knobs, target=a.target,
+                         seconds=a.seconds)
     return dict(out, ok=True), 'listen to %s (%s, %s s)' % (out['mp3'], out['info']['di']['alias'].split(':')[-1],
                                                           out['info']['preview']['seconds'])
 
@@ -210,13 +211,13 @@ def cmd_login(a):
         print(text, file=sys.stderr, flush=True)
     s = login.login(say, a.wait, not a.no_browser, a.port)
     return {'ok': True, **s.as_dict()}, 'signed in: publishing as %s%s' % (
-        s.name, '' if s.publish else ' (this account cannot publish yet: ask for access on the marketplace)')
+        s.name, '' if s.publish or s.verified else ' (this account cannot publish yet: ask for access on the marketplace)')
 
 
 def cmd_whoami(a):
     from . import login
     s = login.session()
-    return {'ok': True, **s.as_dict()}, 'signed in as %s%s' % (s.name, '' if s.publish else ' (cannot publish yet)')
+    return {'ok': True, **s.as_dict()}, 'signed in as %s%s' % (s.name, '' if s.publish or s.verified else ' (cannot publish yet)')
 
 
 def cmd_logout(a):
@@ -225,29 +226,18 @@ def cmd_logout(a):
     return {'ok': True, 'removed': had}, 'signed out of this computer' if had else 'there was no sign-in'
 
 
-def _signed_in():
-    """the session when there is one: "download" works without"""
-    from . import login
-    try:
-        return login.session()
-    except SdkError:
-        return None
-
-
 def cmd_download(a):
     from . import marketplace, port
     settings = marketplace.Settings()
-    session = _signed_in()
     if not a.publication:
-        private = bool(session and session.fwdev)
         rows = [{'id': e['id'], 'name': e['name'], 'author': e.get('author'), 'version': e['version'], 'slot': e['slot'],
                  'license': e.get('license') if e.get('openSource') else 'private', 'targets': port.targets_of(e)}
-                for e in port.listings(settings, private)]
+                for e in port.listings(settings)]
         return {'ok': True, 'effects': rows}, '\n'.join(
             '%-44s %-16s by %-20s %-18s %s' % (r['id'], r['name'], r['author'], r['license'], ', '.join(r['targets']))
             for r in rows) or 'no open-source effect is published'
-    folder, e = port.download(settings, ws.Workspace.find(), a.publication, a.name, session)
-    terms = e.get('license') if e.get('openSource') else 'PRIVATE source: do not pass it on'
+    folder, e = port.download(settings, ws.Workspace.find(), a.publication, a.name)
+    terms = e.get('license')
     return ({'ok': True, 'folder': folder, 'author': e.get('author'), 'license': e.get('license'),
              'openSource': bool(e.get('openSource')), 'targets': port.targets_of(e)},
             '%s by %s (%s, version %d) in %s\nbuilt for: %s\nThis is somebody else\'s code: read it before you build it, '
@@ -265,7 +255,7 @@ def cmd_port(a, work, folder):
     if not (session.publish or session.fwdev):
         raise SdkError('this account cannot publish yet: it needs publishing access (%s)' % marketplace.ACCESS_HELP)
     meta, data = port.pack(session.fb.s, folder, os.path.join(work.build, 'publish', os.path.basename(folder)),
-                           a.target, a.tested_on_device, session)
+                           a.target, a.tested_on_device)
     summary = dict({k: meta[k] for k in ('pubId', 'name', 'slot', 'fxid', 'license', 'dsp', 'flags')}, port=meta['port'])
     shown = 'PORT to %s of %s (%s) by %s\n  same version and same source; only this build is added\n  sent by %s%s' % (
         meta['port']['target'], meta['name'], meta['pubId'], meta['port']['author'], session.name,
@@ -302,23 +292,50 @@ def cmd_publish(a):
                               target=a.target, derived=link, description=a.description, price=a.price, license=a.license)
     summary = {k: meta[k] for k in ('pubId', 'name', 'slot', 'fxid', 'description', 'price', 'license', 'dsp', 'flags')}
     session = login.session()
-    if not session.publish:
+    listed = marketplace.listing_of(session.fb, meta['pubId'])
+    verifying = a.channel == 'verified' and bool(listed) and listed.get('channel') == 'community'
+    if (a.channel == 'community' or verifying) and not session.publish:
         raise SdkError('this account cannot publish yet: it needs publishing access (%s)' % marketplace.ACCESS_HELP)
+    # an effect verified from the Community takes new versions with `publish` alone (the rules know which, not this tool)
+    if a.channel == 'verified' and not (verifying or session.verified or listed):
+        raise SdkError('a new Verified effect needs the "Verified" access (%s); or publish it in the Community first and '
+                       'then ask for its verification' % marketplace.ACCESS_HELP)
+    if (a.channel == 'community' or verifying) and not session.fb.confirmed:
+        raise SdkError('confirm the e-mail of the account first: %s/#/account/effects' % session.fb.s.site)
+    targets = list(dict.fromkeys([meta['target'], *builds.authoring(folder).get('targets', {})]))
+    if a.channel == 'community':
+        built = builds.build(folder, os.path.join(work.build, 'publish', name), None)
+        targets = [t['target'] for t in built['targets'] if t['ok']]
+        if meta['target'] not in targets:
+            raise SdkError('it does not build for the %s' % meta['target'])
+        with open(built['file'], 'rb') as f:
+            data[meta['files']['vfx']] = f.read()          # every pedal of manifest.json: there is no reviewer to add one
+        os.remove(built['file'])
     shown = ('%(name)s (%(slot)s), price %(price)s, source %(src)s\n  "%(description)s"\n  as %(who)s%(flags)s' % dict(
         summary, src=meta['license'] or 'private', who=session.name,
         flags=''.join('\n  flag: ' + f for f in meta['flags'])))
     if link:
         shown += '\n  made from %(name)s (%(pubId)s) by %(author)s; yours, linked to it' % link
+    if a.channel == 'community':
+        question = ('Publish this effect NOW in the Community, without review, for %s, in the name of %s?'
+                    % (', '.join(targets), session.name))
+        send = lambda dry: marketplace.publish_community(session.fb, session.owner, session.name, meta, data, targets, dry)
+    elif verifying:
+        question = 'Ask for the verification of this effect, in the name of %s?' % session.name
+        send = lambda dry: marketplace.request_verification(session.fb, session.owner, session.name, meta, data, dry)
+    else:
+        question = 'Send this effect for review on the marketplace, in the name of %s?' % session.name
+        send = lambda dry: marketplace.submit(session.fb, session.owner, session.name, meta, data, dry)
     if a.dry_run:
-        done = marketplace.submit(session.fb, session.owner, session.name, meta, data, dry=True)
+        done = send(True)
     else:
         print(shown, file=sys.stderr)
-        _confirm(a, 'Send this effect for review on the marketplace, in the name of %s?' % session.name)
+        _confirm(a, question)
         try:
-            done = marketplace.submit(session.fb, session.owner, session.name, meta, data)
+            done = send(False)
         except urllib.error.HTTPError as e:
-            raise SdkError('the marketplace refused it (%d): the account needs publishing access (%s), has 10 submissions '
-                           'waiting already, or this effect belongs to another account' % (e.code, marketplace.ACCESS_HELP))
+            raise SdkError('the marketplace refused it (%d): 10 submissions may be waiting already, or this effect belongs to '
+                           'another account' % e.code)
     return {'ok': True, 'result': done, 'submission': summary}, shown + '\n' + done
 
 
@@ -377,6 +394,7 @@ def parser():
     p.add_argument('--clip', help='cream, lunar, metalcore, pluck, stroke, or a 48 kHz WAV of yours')
     p.add_argument('--set', action='append', metavar='KNOB=VALUE')
     p.add_argument('--target', help='the pedal of the build to publish (default: gp150, or the manifest\'s first)')
+    p.add_argument('--seconds', type=float, help='how long the preview may be, tail included (default 30; at most 240)')
     p = command('install', cmd_install, 'write an effect to a slot of the pedal (asks first)')
     p.add_argument('effect', nargs='?', help='an effect of this workspace, or a .vfx file')
     p.add_argument('--slot')
@@ -392,13 +410,15 @@ def parser():
     p.add_argument('--port', type=int, default=0, help='the local port (for an SSH tunnel)')
     command('whoami', cmd_whoami, 'the account this tool publishes with')
     command('logout', cmd_logout, 'sign out of this computer')
-    p = command('publish', cmd_publish, 'send an effect for review on the marketplace (asks first)')
+    p = command('publish', cmd_publish, 'publish an effect on the marketplace (asks first)')
     p.add_argument('effect')
     p.add_argument('--target', help='the pedal of a port or of a --derived effect')
     p.add_argument('--derived', action='store_true',
                    help='a downloaded effect whose code you changed: a new publication of yours, linked to the original')
     p.add_argument('--description')
     p.add_argument('--price', type=float)
+    p.add_argument('--channel', choices=('community', 'verified'), default='community',
+                   help='community (default): on the shelf at once, no review; verified: reviewed first')
     p.add_argument('--license', help='publish the source under this licence; "" keeps it private')
     p.add_argument('--tested-on-device', action='store_true', help='the person says they heard it on the pedal')
     p.add_argument('--dry-run', action='store_true')

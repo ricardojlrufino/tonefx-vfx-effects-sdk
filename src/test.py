@@ -8,13 +8,16 @@ import importlib.util
 import json
 import math
 import os
+import platform
+import shutil
 import struct
+import subprocess
 import tempfile
 
 from . import TARGETS, SdkError, build as builds, use_spec
 
 N, BLOCKS, BYPASS = 64, 900, (500, 600)
-EMULATED = ('gp50', 'gp150', 'matribox2pro')
+EMULATED = ('gp50', 'gp150', 'matribox2pro', 'vfx-arm64')
 
 
 def _load(target, name):
@@ -92,8 +95,58 @@ class _Matribox:
         return self.pedal.block(samples, self.knobs, enabled=enabled)[0]
 
 
+class _Arm64:
+    """the record loaded by the target's reference loader, in a small aarch64 program: run by qemu on other computers"""
+    rate = 48000
+    cost = buffer_limit = None
+
+    def __init__(self, record, manifest, profile, work):
+        import vfxhost
+        pack, folder = _load('vfx-arm64', 'pack'), os.path.join(TARGETS, 'vfx-arm64', 'loader')
+        info = pack.parse(record)
+        self.says = (info['id'] == int(manifest['id'], 16) and info['name'] == manifest['name']
+                     and [(k['name'], k['idx'], k['max']) for k in info['knobs']]
+                     == [(p['name'], p['idx'], p['max']) for p in manifest['params']])
+        exe = os.path.join(work, 'a64harness')
+        r = subprocess.run([vfxhost.find_zig(), 'cc', '-target', 'aarch64-linux-musl', '-O2', '-static', '-I', folder,
+                            os.path.join(folder, 'harness.c'), os.path.join(folder, 'a64load.c'), '-o', exe],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise ValueError('the harness did not build:\n' + r.stderr)
+        run = [exe]
+        if platform.machine() not in ('aarch64', 'arm64'):
+            qemu = shutil.which('qemu-aarch64-static') or shutil.which('qemu-aarch64')
+            if not qemu:
+                raise SdkError('testing vfx-arm64 on this computer needs qemu-user (qemu-aarch64-static)')
+            run = [qemu, exe]
+        self.word = {p['name']: p['idx'] for p in manifest['params']}
+        self.knobs = [0.0] * 15
+        for p in manifest['params']:
+            self.knobs[p['idx']] = p['default']
+        self.proc = subprocess.Popen(run, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.proc.stdin.write(struct.pack('<I', len(record)) + record)
+        self.proc.stdin.flush()
+        if self.proc.stdout.read(1) != b'\0':
+            raise ValueError('the loader refused the record: ' + self.proc.stdout.read(200).split(b'\0')[0].decode())
+
+    def set(self, name, value):
+        self.knobs[self.word[name]] = value
+
+    def block(self, samples, enabled):
+        self.proc.stdin.write(bytes([1 if enabled else 0]) + struct.pack('<15f', *self.knobs) + struct.pack('<128f', *samples))
+        self.proc.stdin.flush()
+        return list(struct.unpack('<128f', self.proc.stdout.read(512)))
+
+    def __del__(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(5)
+        except Exception:
+            pass
+
+
 RUNNERS = {'gp50': lambda *args: _load('gp50', 'emulator').Runner(*args),
-           'gp150': _Gp150, 'matribox2pro': _Matribox}
+           'gp150': _Gp150, 'matribox2pro': _Matribox, 'vfx-arm64': _Arm64}
 
 
 def run_target(effect_dir, target, work, check=True):

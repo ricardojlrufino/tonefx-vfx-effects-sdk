@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Somebody's published open-source effect, brought to this computer and sent back built for one more pedal (a PORT).
 
-    download  an open source is public (the listing and effect.c): no sign-in. A private one only for an account with
-              `fwdev`, which reads it from the author's approved submission (the rules decide, not this file)
+    download  an open source is public (the listing and effect.c): no sign-in. A private source is read by its author and
+              by the marketplace's administrator only, so it is not ported by anybody else
     pack      the same publication and version, the same source byte for byte, one build for a target it does not have
 
 A port never changes the effect: the author, the price, the licence and the other builds stay as they are, and only an
@@ -32,8 +32,8 @@ def _document(settings, path):
     return '%sprojects/%s/databases/(default)/documents/%s' % (settings.firestore, settings.project, path)
 
 
-def listings(settings, private=False):
-    """the open-source publications; with `private` (for `fwdev`), all of them"""
+def listings(settings):
+    """the open-source publications"""
     out, page = [], ''
     while True:
         try:
@@ -42,7 +42,7 @@ def listings(settings, private=False):
             raise SdkError('the marketplace refused the list (%d)' % e.code)
         for d in found.get('documents', []):
             e = dict(marketplace.decode(d), id=d['name'].rsplit('/', 1)[1])
-            if e.get('openSource') or private:
+            if e.get('openSource'):
                 out.append(e)
         if not found.get('nextPageToken'):
             return sorted(out, key=lambda e: e['id'])
@@ -66,7 +66,9 @@ def targets_of(e):
 
 
 def _published(settings, e, name, limit):
-    path = 'published/%s/v%d/%s' % (e['id'], int(e['version']), name)
+    # a community listing keeps its files in the author's folder
+    root = 'community/%s' % e['authorId'] if e.get('channel') == 'community' else 'published'
+    path = '%s/%s/v%d/%s' % (root, e['id'], int(e['version']), name)
     try:
         data = marketplace.request('%s/%s?alt=media' % (settings.storage, urllib.parse.quote(path, safe='')), raw=True)
     except urllib.error.HTTPError as x:
@@ -76,22 +78,11 @@ def _published(settings, e, name, limit):
     return data
 
 
-def source_of(settings, e, session=None):
-    """effect.c of the listed version. `session`: who is signed in, needed for a private source"""
+def source_of(settings, e):
+    """effect.c of the listed version, when its author publishes it"""
     if e.get('openSource') and (e.get('files') or {}).get('source'):
         return _published(settings, e, 'effect.c', SOURCE_MAX)
-    if not session or not session.fwdev:
-        raise SdkError('%s does not publish its source: only an account with `fwdev` reads it: '
-                       '"vfx-sdk login", or ask for it with "Solicitar Acesso" on the marketplace' % e['id'])
-    fb = session.fb
-    for s in fb.query('submissions', pubId=e['id'], status='approved'):
-        if not s.get('port') and s.get('version') == e['version'] and s.get('authorId') == e.get('authorId'):
-            path = urllib.parse.quote('submissions/%s/%s/effect.c' % (s['authorId'], s['id']), safe='')
-            try:
-                return fb.call('%s/%s?alt=media' % (fb.s.storage, path), scheme='Firebase', raw=True)
-            except urllib.error.HTTPError as x:
-                raise SdkError('the source of %s could not be downloaded (%d)' % (e['id'], x.code))
-    raise SdkError('the source of %s is not on the marketplace any more' % e['id'])
+    raise SdkError('%s does not publish its source: only its author has it' % e['id'])
 
 
 def split_sources(text):
@@ -109,10 +100,10 @@ def split_sources(text):
     return out
 
 
-def download(settings, work, pubid, name=None, session=None):
+def download(settings, work, pubid, name=None):
     """-> (folder of the new effect, the listing)"""
     e = listing(settings, pubid)
-    files = split_sources(source_of(settings, e, session).decode('utf-8'))
+    files = split_sources(source_of(settings, e).decode('utf-8'))
     name = name or re.sub(r'-[0-9a-f]{6}$', '', pubid)[:40].strip('-')
     if not ws.NAME.match(name):
         raise SdkError('a name is up to 40 of a-z, 0-9 and "-": give one with --name')
@@ -127,9 +118,6 @@ def download(settings, work, pubid, name=None, session=None):
         with open(os.path.join(folder, filename), 'w', encoding='utf-8', newline='') as f:
             f.write(text)
     package._write_json(os.path.join(folder, 'manifest.json'), manifest)
-    if not e.get('openSource'):                                         # somebody's private code stays out of git
-        with open(os.path.join(folder, '.gitignore'), 'w', encoding='utf-8') as f:
-            f.write('*\n')
     package._write_json(os.path.join(folder, FILE), {
         'pubId': pubid, 'version': int(e['version']), 'name': e['name'], 'author': e.get('author'), 'license': e.get('license')})
     return folder, e
@@ -197,7 +185,7 @@ def _same_knobs(listed, built):
                                                    for k in listed)))
 
 
-def pack(settings, effect_dir, out_dir, target=None, tested=False, session=None):
+def pack(settings, effect_dir, out_dir, target=None, tested=False):
     """-> (meta, {file name: bytes}), also written to out_dir. Nothing of the author's listing is taken from this computer"""
     effect_dir = os.path.abspath(effect_dir)
     came = origin(effect_dir)
@@ -218,7 +206,7 @@ def pack(settings, effect_dir, out_dir, target=None, tested=False, session=None)
         raise SdkError('%s already has a build for %s' % (came['pubId'], target))
     if target not in builds.targets():
         raise SdkError('unknown target: %s' % target)
-    source = source_of(settings, e, session)
+    source = source_of(settings, e)
     _same_source(effect_dir, source)
 
     shutil.rmtree(out_dir, ignore_errors=True)

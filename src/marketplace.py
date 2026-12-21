@@ -9,6 +9,7 @@ sign-in of the person who publishes, which they hand over in their browser (logi
 For tests, VFX_SDK_EMULATOR=1 points everything to the local Firebase emulators
 (VFX_SDK_EMULATOR_PORTS="auth,firestore,storage", default 9099,8080,9199; VFX_SDK_PROJECT; VFX_SDK_SITE).
 """
+import base64
 import hashlib
 import json
 import os
@@ -44,6 +45,10 @@ class Settings:
                         + '/v0/b/%s/o' % self.bucket)
 
 
+class Taken(SdkError):
+    """an upload the rules refused: most often a file of an earlier try under that name"""
+
+
 def request(url, data=None, kind='application/json', headers=None, method=None, raw=False):
     """-> the JSON reply (or the bytes); HTTPError goes to the caller, no connection is an SdkError"""
     head = dict(headers or {}, **({'Content-Type': kind} if data is not None else {}))
@@ -67,6 +72,8 @@ class Firebase:
         except urllib.error.HTTPError as e:
             raise SdkError('the saved sign-in is no longer valid (%d): run "vfx-sdk logout" and "vfx-sdk login"' % e.code)
         self.token, self.uid = token['id_token'], token['user_id']
+        claims = self.token.split('.')[1]                       # our own token, only to say early what the rules will refuse
+        self.confirmed = bool(json.loads(base64.urlsafe_b64decode(claims + '=' * (-len(claims) % 4))).get('email_verified'))
 
     def call(self, url, data=None, kind='application/json', method=None, scheme='Bearer', raw=False, extra=None):
         return request(url, data, kind, dict(extra or {}, Authorization='%s %s' % (scheme, self.token)), method, raw)
@@ -115,7 +122,7 @@ class Firebase:
             except urllib.error.HTTPError:
                 same = False
             if not same:
-                raise SdkError('the upload of %s was refused: no permission to publish, or the file exists with other content' % path)
+                raise Taken('the upload of %s was refused: no permission to publish, or the file exists with other content' % path)
 
 
 def encode(v):
@@ -224,3 +231,110 @@ def submit_port(fb, owner, author, meta, data, dry=False):
     doc = dict(meta, id=sid, version=version, status='pending', reason=None, authorId=owner, authorName=author, createdAt=now())
     fb.commit(('submissions/' + sid, doc, None), ('quota/' + owner, {'pending': pending_of(fb, owner) + 1, 'last': sid}, None))
     return 'sent the %s port of version %d for review' % (target, version)
+
+
+# ---- community: published by its author at once, no review (the same shape firestore.rules `communityListing` asks) -----
+
+COMMUNITY_MAX = 20
+_LISTED = ('name', 'slot', 'fxid', 'target', 'description', 'price', 'openSource', 'license', 'knobs', 'params', 'dsp',
+           'flashKB', 'ramKB', 'di', 'sha256')
+
+
+def listing_of(fb, pubid):
+    return fb.get('effects/' + pubid)
+
+
+def publish_community(fb, owner, author, meta, data, targets, dry=False):
+    """one package straight to the shelf of the Community -> what was done, in words. `targets`: the builds in the .vfx"""
+    pubid = meta['pubId']
+    listed, owned = listing_of(fb, pubid), None
+    if listed and listed.get('channel') != 'community':
+        raise SdkError('"%s" is a Verified effect: send its new versions with "--channel verified"' % listed['name'])
+    if listed and listed.get('authorId') != owner:
+        raise SdkError('this effect belongs to another account')
+    try:
+        owned = fb.get('owners/' + pubid)
+    except urllib.error.HTTPError:
+        raise SdkError('this effect belongs to another account')
+    if owned and owned.get('channel') != 'community':
+        raise SdkError('this effect was published as Verified: use "--channel verified"')
+    mine = (fb.get('community/' + owner) or {}).get('effects', [])
+    if pubid not in mine and len(mine) >= COMMUNITY_MAX:
+        raise SdkError('the Community takes %d effects per account: take one off the shelf first' % COMMUNITY_MAX)
+    if listed and (listed.get('sha256'), listed['description'], listed['price'], listed.get('license'),
+                   listed.get('coverSha256'), listed['targets']) == (meta['sha256'], meta['description'], meta['price'],
+                                                                     meta['license'], meta.get('coverSha256'), targets):
+        return 'nothing to send: unchanged since v%d' % listed['version']
+    if listed and (listed['fxid'], listed['slot']) != (meta['fxid'], meta['slot']):
+        raise SdkError('a published effect keeps its id and its block: %s, %s' % (listed['fxid'], listed['slot']))
+    key = '%s-%s' % (meta['slot'].lower(), meta['fxid'][2:])
+    held = fb.get('fxids/' + key)
+    if held and held['pubId'] != pubid:
+        raise SdkError('the id %s of %s belongs to "%s": change "id" in manifest.json, build and listen again'
+                       % (meta['fxid'], meta['slot'], held.get('name')))
+    version = 1 + max([s['version'] for s in submissions(fb, owner, pubid)] + [listed['version'] if listed else 0])
+    if dry:
+        return 'would publish version %d in the Community' % version
+
+    names = dict(meta['files'], source='effect.c' if meta['openSource'] else 'private.c')
+    for attempt in range(10):                   # nothing is overwritten there: a try that failed half-way takes a number
+        folder = 'community/%s/%s/v%d' % (owner, pubid, version)
+        try:
+            for part, kind in KINDS:
+                if names.get(part):
+                    fb.upload('%s/%s' % (folder, names[part]), data[meta['files'][part]], kind)
+            break
+        except Taken:
+            if attempt == 9:
+                raise
+            version += 1
+
+    when = now()
+    doc = {k: meta.get(k) for k in _LISTED}
+    doc.update(id=pubid, channel='community', author=author, authorId=owner, targets=targets, fxidKey=key,
+               previewInfo=meta['preview'], version=version, files=dict(names, cover=names.get('cover')),
+               releasedAt=(listed or {}).get('releasedAt') or when, createdAt=(listed or {}).get('createdAt') or when,
+               updatedAt=when)
+    if meta.get('coverSha256'):
+        doc['coverSha256'] = meta['coverSha256']
+    if meta.get('derivedFrom'):
+        doc['derivedFrom'] = meta['derivedFrom']
+    writes = [('effects/' + pubid, doc, None)]
+    if not owned:
+        writes.append(('owners/' + pubid, {'authorId': owner, 'createdAt': when, 'channel': 'community'}, None))
+    if not held:
+        writes.append(('fxids/' + key, {'fxid': meta['fxid'], 'slot': meta['slot'], 'pubId': pubid, 'authorId': owner,
+                                        'name': meta['name'], 'target': meta['target'], 'origin': 'community',
+                                        'createdAt': when}, None))
+    if pubid not in mine:
+        writes.append(('community/' + owner, {'effects': mine + [pubid], 'last': pubid}, None))
+    fb.commit(*writes)
+    return 'published version %d in the Community' % version
+
+
+def request_verification(fb, owner, author, meta, data, dry=False):
+    """asks for the listed community version to be Verified: the same build, into the review queue"""
+    pubid, files = meta['pubId'], meta['files']
+    listed = listing_of(fb, pubid)
+    if listed.get('authorId') != owner:
+        raise SdkError('this effect belongs to another account')
+    if listed.get('sha256') != meta['sha256'] or listed['openSource'] != meta['openSource']:
+        raise SdkError('this folder differs from the published version: "vfx-sdk publish" it in the Community first')
+    version = listed['version']
+    mine = [s for s in submissions(fb, owner, pubid) if not s.get('port')]
+    if any(s['status'] == 'pending' and s['version'] == version for s in mine):
+        return 'nothing to send: version %d is already waiting for verification' % version
+    if dry:
+        return 'would ask for the verification of version %d' % version
+    for s in mine:
+        if s['status'] == 'pending':
+            withdraw(fb, owner, s['id'])
+    sid = '%s.v%d' % (pubid, version)
+    if any(s['id'] == sid for s in mine):                               # asked before: that one stays as it was decided
+        sid += '.verify.' + secrets.token_hex(4)
+    for key, kind in KINDS:
+        if files.get(key):
+            fb.upload('submissions/%s/%s/%s' % (owner, sid, files[key]), data[files[key]], kind)
+    doc = dict(meta, id=sid, version=version, status='pending', reason=None, authorId=owner, authorName=author, createdAt=now())
+    fb.commit(('submissions/' + sid, doc, None), ('quota/' + owner, {'pending': pending_of(fb, owner) + 1, 'last': sid}, None))
+    return 'asked for the verification of version %d' % version

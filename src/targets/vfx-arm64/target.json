@@ -1,0 +1,134 @@
+{
+  "spec": "0.2",
+  "id": "vfx-arm64",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target",
+      "aarch64-freestanding",
+      "-O2",
+      "-fPIC",
+      "-fvisibility=default",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-fno-trigraphs",
+      "-fno-common",
+      "-ffp-contract=off",
+      "-mno-outline-atomics",
+      "-std=c11"
+    ]
+  },
+  "audio": {
+    "rate": 48000,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 15
+  },
+  "provides": [
+    "dry",
+    "double"
+  ],
+  "reserved": 0,
+  "blocks": {
+    "gate": {
+      "menu": "NR",
+      "index": 5,
+      "memory": {
+        "shared": 2097152
+      }
+    },
+    "pre": {
+      "menu": "PRE",
+      "index": 0,
+      "memory": {
+        "shared": 4194304
+      }
+    },
+    "wah": {
+      "menu": "WAH",
+      "index": 1,
+      "memory": {
+        "shared": 2097152
+      }
+    },
+    "drive": {
+      "menu": "DST",
+      "index": 2,
+      "memory": {
+        "shared": 2097152
+      }
+    },
+    "amp": {
+      "menu": "AMP",
+      "index": 4,
+      "memory": {
+        "shared": 2097152
+      }
+    },
+    "eq": {
+      "menu": "EQ",
+      "index": 7,
+      "memory": {
+        "shared": 2097152
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 8,
+      "memory": {
+        "shared": 4194304
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 9,
+      "memory": {
+        "shared": 16777216
+      }
+    },
+    "reverb": {
+      "menu": "RVB",
+      "index": 10,
+      "memory": {
+        "shared": 8388608
+      }
+    }
+  },
+  "binding": {
+    "adapter": "../_abi/vfx1/adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 32000
+  },
+  "midi": {
+    "port": "waveod",
+    "open_command": "0x1070",
+    "length_bytes": 2
+  },
+  "firmware": [
+    {
+      "model": "waveOD TV box (aarch64, OpenGP150 engine)",
+      "version": "0.5.0",
+      "proof": {
+        "gate": "build",
+        "pre": "build",
+        "wah": "build",
+        "drive": "build",
+        "amp": "build",
+        "eq": "build",
+        "mod": "build",
+        "delay": "build",
+        "reverb": "build"
+      }
+    }
+  ]
+}

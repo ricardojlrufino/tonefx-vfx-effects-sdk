@@ -32,6 +32,7 @@ The contract behind it is the [VFX specification](https://github.com/ricardojlru
 |---|---|---|---|
 | [`gp150`](docs/targets/gp150.md) | Valeton GP-150, GP-180 (firmware V1.1.1 with VFX) | full | build, emulator; several blocks on the GP-150 |
 | [`matribox2pro`](docs/targets/matribox2pro.md) | Sonicake Matribox II Pro running waveod | full | build, emulator only |
+| [`vfx-arm64`](docs/targets/vfx-arm64.md) | waveOD on an aarch64 TV box (waveod-og) | full | build, aarch64 loader under qemu, bit for bit; the effects of tonefx-vfx-oss-effects load and run on the box |
 | [`pocketmaster`](docs/targets/pocketmaster.md) | Sonicake Pocket Master (custom firmware) | experimental | build |
 | [`gp50`](docs/targets/gp50.md) | Valeton GP-50 (V1.1.0 with VFX patch) | experimental | build, module emulator; installation restricted to empty slot 1 (MOD) |
 

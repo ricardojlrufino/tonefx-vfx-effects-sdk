@@ -47,7 +47,9 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
    - Agree the description (10 to 1000 characters, what it does and what it is based on), price and licence.
    - `vfx-sdk publish <name> --description "..." --price 0 --license MIT` without `--yes` shows the summary and sends
      nothing. Show it; after a yes, run again with `--yes`.
-   - `vfx-sdk status` shows the review. An administrator tests and approves; nothing goes live at once.
+   - Ask the channel. `community` (default) puts it on the shelf **at once, without review**: say so before the yes.
+     `--channel verified` sends it to review (a new effect needs the "Verified" access) or, for a Community effect, asks for
+     its verification. `vfx-sdk status` shows the review.
    - Keep `effects/<name>/publication.json`: it ties new versions to the same listing.
 
 ## When something fails
@@ -55,7 +57,8 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 | Message | What to do |
 |---|---|
 | porting somebody's published effect to another pedal | follow https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk/blob/main/docs/porting.md |
-| "does not publish its source" | a closed effect: the person asks for firmware developer (`fwdev`) access with "Solicitar Acesso" |
+| "does not publish its source" | a closed effect: nobody but its author and the administrator has the source |
+| "confirm the e-mail" | the person opens the address in the message, sends the confirmation and runs `vfx-sdk login` again |
 | "cannot publish yet" or "needs publishing access" | the person asks for it with "Solicitar Acesso" on the marketplace; an administrator grants it |
 | "not signed in" or "sign-in is no longer valid" | `vfx-sdk logout`, then `vfx-sdk login` |
 | "the id ... belongs to ..." | change `"id"` in `manifest.json` to another `0x7F......`, build, preview again |

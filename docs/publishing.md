@@ -7,12 +7,24 @@ vfx-sdk publish soft-drive --description "..." --price 0 --license MIT
 vfx-sdk status
 ```
 
-You need an account on the [marketplace](https://tonefx-hub.com/) with publishing access ("Solicitar Acesso"). What you send goes to a **review queue**; an
-administrator tests it and approves or refuses it. The marketplace distributes the gp150 build today.
+Publishing needs an account on the [marketplace](https://tonefx-hub.com/) with a confirmed e-mail. There are two channels:
 
-`--license` publishes the source under that licence; without it the source stays private (the reviewer reads it either
-way; so does a firmware developer with `fwdev`, to port it). `--tested-on-device` records that you heard this build on the pedal; without it the submission says it was not.
-`publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
+| | `--channel community` (default) | `--channel verified` |
+|---|---|---|
+| Review | none: on the shelf at once | an administrator, or 3 testers, approve it |
+| Who | publishing access ("Solicitar Acesso") | a new effect needs the "Verified" access; asking to verify a Community one does not |
+| Price | yours | yours |
+| Limit | 20 effects listed per account | 10 submissions waiting |
+
+To have a Community effect **verified**, run the same folder with `--channel verified`: that is the request. It stays in the
+Community until it is approved, then it is Verified and its place among the 20 is free again. Testers are told by e-mail.
+
+The source is always sent. `--license` publishes it under that licence; without it the source stays **private**: only you
+and the marketplace's administrator read it (testers do not). `--tested-on-device` records that you heard this build on the
+pedal. A Community publication carries a build for every pedal of `manifest.json`; the marketplace distributes the gp150
+build today. `publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
+
+Your effects and their reviews are at [Account](https://tonefx-hub.com/#/account).
 
 ## Somebody else's effect
 

@@ -4,6 +4,7 @@ marketplace's own rules. Skipped unless they run (auth, firestore, storage, proj
 VFX_SDK_EMULATOR=1; see docs/publishing.md. The form post of the sign-in page is sent here the same way."""
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -24,11 +25,15 @@ def env(tmp_path, monkeypatch):
     return marketplace.Settings()
 
 
-def person(s, features):
+def person(s, features, confirmed=True):
     """an account of the emulator with these features -> (uid, refresh token)"""
     from tonefx_vfx import marketplace
     body = {'email': uuid.uuid4().hex + '@x.com', 'password': 'secret123', 'returnSecureToken': True}
     r = marketplace.request('%s/accounts:signUp?key=x' % s.auth, json.dumps(body).encode())
+    if confirmed:
+        marketplace.request('%s/projects/%s/accounts:update' % (s.auth, PROJECT),
+                            json.dumps({'localId': r['localId'], 'emailVerified': True}).encode(),
+                            headers={'Authorization': 'Bearer owner'})
     url = '%sprojects/%s/databases/(default)/documents/access/%s' % (s.firestore, PROJECT, r['localId'])
     fields = {'features': marketplace.encode(features)}
     marketplace.request(url, json.dumps({'fields': fields}).encode(), headers={'Authorization': 'Bearer owner'}, method='PATCH')
@@ -69,7 +74,7 @@ def run(capsys, *args):
 
 
 def test_publish_flow(env, tmp_path, monkeypatch, capsys):
-    uid, token = person(env, ['publish'])
+    uid, token = person(env, ['publish', 'verified'])
     assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
     monkeypatch.chdir(tmp_path / 'ws')
     assert run(capsys, 'new', 'my-drive', '--template', 'drive')[0] == 0
@@ -85,7 +90,8 @@ def test_publish_flow(env, tmp_path, monkeypatch, capsys):
     assert os.name == 'nt' or saved.stat().st_mode & 0o77 == 0
     assert run(capsys, 'whoami')[1]['owner'] == uid
 
-    what = ['publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--price', '0', '--license', 'MIT']
+    what = ['publish', 'my-drive', '--channel', 'verified', '--description', 'A soft overdrive for testing.', '--price', '0',
+            '--license', 'MIT']
     code, out = run(capsys, *what)
     assert code == 1 and 'preview' in out['error']            # nothing is sent that was not heard
     assert run(capsys, 'preview', 'my-drive')[0] == 0
@@ -97,7 +103,8 @@ def test_publish_flow(env, tmp_path, monkeypatch, capsys):
     assert out['submission']['flags'] == ['not tested on the pedal (as declared by the author)']
     code, out = run(capsys, *what, '--yes')
     assert code == 0 and out['result'].startswith('nothing to send')
-    code, out = run(capsys, 'publish', 'my-drive', '--description', 'A soft overdrive, second text.', '--yes')
+    code, out = run(capsys, 'publish', 'my-drive', '--channel', 'verified', '--description', 'A soft overdrive, second text.',
+                    '--yes')
     assert code == 0 and out['result'] == 'sent version 2 for review', out
     rows = run(capsys, 'status')[1]['submissions']
     assert [r['status'] for r in rows] == ['withdrawn', 'pending']
@@ -122,8 +129,11 @@ def test_without_publish_access_nothing_is_sent(env, tmp_path, monkeypatch, caps
     code, me = run(capsys, 'login', '--wait', '30')
     assert code == 0 and not me['canPublish']
     assert run(capsys, 'preview', 'my-drive')[0] == 0
-    code, out = run(capsys, 'publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--yes')
+    what = ['publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--yes']
+    code, out = run(capsys, *what)
     assert code == 1 and 'publishing access' in out['error'], out
+    code, out = run(capsys, *what, '--channel', 'verified')
+    assert code == 1 and '"Verified" access' in out['error'], out
 
 
 def test_login_gives_up(env, capsys):
@@ -139,53 +149,96 @@ def test_a_source_outside_c_files_is_refused(tmp_path):
         package.source_text(str(tmp_path / 'fx'), ['../secret.json'])
 
 
-def test_fwdev_ports_a_private_effect(env, tmp_path, monkeypatch, capsys):
-    """the author sends, the effect is put on the shelf as an admin would, a `fwdev` downloads and sends the port"""
+def test_community_then_verification(env, tmp_path, monkeypatch, capsys):
+    """with `publish` alone: on the shelf at once, a new version, the private source out of reach, then the request to verify"""
     from tonefx_vfx import marketplace
-    author, author_token = person(env, ['publish'])
-    _, dev_token = person(env, ['fwdev'])
+    uid, token = person(env, ['publish'])
     assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
     monkeypatch.chdir(tmp_path / 'ws')
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', token)
     name = 'fx-' + uuid.uuid4().hex[:8]
     assert run(capsys, 'new', name, '--template', 'drive')[0] == 0
-    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', author_token)
+    path = tmp_path / 'ws' / 'effects' / name / 'manifest.json'
+    m = json.loads(path.read_text())
+    m['id'] = '0x7f%06x' % (uuid.uuid4().int & 0xffffff)
+    path.write_text(json.dumps(m))
     assert run(capsys, 'preview', name)[0] == 0
-    code, out = run(capsys, 'publish', name, '--description', 'A private drive for testing.', '--yes')
+    what = ['publish', name, '--description', 'A community drive for testing.', '--price', '5', '--yes']
+    code, out = run(capsys, *what)
+    assert code == 0 and out['result'] == 'published version 1 in the Community', out
+    code, out = run(capsys, *what)
+    assert code == 0 and out['result'].startswith('nothing to send'), out
+    what[3] = 'A community drive, second text.'
+    code, out = run(capsys, *what)
+    assert code == 0 and out['result'] == 'published version 2 in the Community', out
+
+    fb = marketplace.Firebase(env, token)
+    pubid, = fb.get('community/' + uid)['effects']
+    listed = fb.get('effects/' + pubid)
+    assert listed['channel'] == 'community' and listed['files']['source'] == 'private.c' and listed['price'] == 5
+    other = marketplace.Firebase(env, person(env, ['fwdev'])[1])
+    private = urllib.parse.quote('community/%s/%s/v2/private.c' % (uid, pubid), safe='')
+    assert fb.call('%s/%s?alt=media' % (env.storage, private), scheme='Firebase', raw=True)
+    with pytest.raises(urllib.error.HTTPError):
+        other.call('%s/%s?alt=media' % (env.storage, private), scheme='Firebase', raw=True)
+
+    code, out = run(capsys, *what[:-1], '--channel', 'verified', '--yes')
+    assert code == 0 and out['result'] == 'asked for the verification of version 2', out
+    sent, = fb.query('submissions', authorId=uid)
+    assert sent['status'] == 'pending' and sent['version'] == 2
+    code, out = run(capsys, *what[:-1], '--channel', 'verified', '--yes')
+    assert code == 0 and out['result'].startswith('nothing to send'), out
+    assert run(capsys, 'withdraw', sent['id'], '--yes')[0] == 0
+    code, out = run(capsys, *what[:-1], '--channel', 'verified', '--yes')
+    assert code == 0 and out['result'].startswith('asked for'), out
+
+
+def test_without_a_confirmed_email_nothing_is_published(env, tmp_path, monkeypatch, capsys):
+    _, token = person(env, ['publish'], confirmed=False)
+    assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
+    monkeypatch.chdir(tmp_path / 'ws')
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', token)
+    assert run(capsys, 'new', 'my-drive', '--template', 'drive')[0] == 0
+    assert run(capsys, 'preview', 'my-drive')[0] == 0
+    code, out = run(capsys, 'publish', 'my-drive', '--description', 'A soft overdrive for testing.', '--yes')
+    assert code == 1 and 'confirm the e-mail' in out['error'], out
+
+
+def test_an_open_community_effect_is_ported_and_a_private_one_is_not(env, tmp_path, monkeypatch, capsys):
+    from tonefx_vfx import marketplace
+    _, author = person(env, ['publish'])
+    _, dev = person(env, ['fwdev'])
+    assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
+    monkeypatch.chdir(tmp_path / 'ws')
+    ids = {}
+    for kind, terms in (('open', ['--license', 'MIT']), ('private', [])):
+        monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', author)
+        name = 'fx-' + uuid.uuid4().hex[:8]
+        assert run(capsys, 'new', name, '--template', 'drive')[0] == 0
+        path = tmp_path / 'ws' / 'effects' / name / 'manifest.json'
+        m = json.loads(path.read_text())
+        m['id'] = '0x7f%06x' % (uuid.uuid4().int & 0xffffff)
+        path.write_text(json.dumps(m))
+        assert run(capsys, 'preview', name)[0] == 0
+        code, out = run(capsys, 'publish', name, '--description', 'A drive to be ported.', '--yes', *terms)
+        assert code == 0, out
+        ids[kind] = out['submission']['pubId']
+    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', dev)
+    code, out = run(capsys, 'download', ids['private'], '--name', 'no')
+    assert code == 1 and 'does not publish its source' in out['error'], out
+    code, out = run(capsys, 'download', ids['open'], '--name', 'ported')
     assert code == 0, out
-
-    fb = marketplace.Firebase(env, author_token)
-    sent, = fb.query('submissions', authorId=author)
-    owner = {'Authorization': 'Bearer owner'}
-
-    def admin(path, fields):
-        marketplace.request('%sprojects/%s/databases/(default)/documents/%s' % (env.firestore, PROJECT, path),
-                            json.dumps({'fields': {k: marketplace.encode(v) for k, v in fields.items()}}).encode(),
-                            headers=owner, method='PATCH')
-    listed = {k: sent[k] for k in ('name', 'slot', 'fxid', 'description', 'price', 'license', 'openSource', 'knobs',
-                                   'params', 'target', 'version', 'authorId')}
-    admin('effects/' + sent['pubId'], dict(listed, author=sent['authorName'], targets=['gp150'], di=sent['di'],
-                                           previewInfo=sent['preview'],
-                                           files={'vfx': 'gp150.vfx', 'preview': 'preview.mp3', 'source': None}))
-    admin('submissions/' + sent['id'], dict(sent, status='approved'))
-    path = urllib.parse.quote('published/%s/v1/preview.mp3' % sent['pubId'], safe='')
-    marketplace.request('%s?name=%s' % (env.storage, path), b'mp3', 'audio/mpeg', owner)
-
-    monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', dev_token)
-    code, out = run(capsys, 'download', sent['pubId'], '--name', 'ported')
-    assert code == 0 and not out['openSource'], out
     manifest = tmp_path / 'ws' / 'effects' / 'ported' / 'manifest.json'
     m = json.loads(manifest.read_text())
     m['targets']['pocketmaster'] = {'blocks': ['pre']}
     manifest.write_text(json.dumps(m))
     code, out = run(capsys, 'publish', 'ported', '--target', 'pocketmaster', '--yes')
     assert code == 0 and out['result'].startswith('sent the pocketmaster port'), out
-    code, out = run(capsys, 'publish', 'ported', '--target', 'pocketmaster', '--yes')
-    assert code == 0 and out['result'].startswith('nothing to send'), out
 
 
 def test_changed_code_is_sent_as_a_derived_publication(env, tmp_path, monkeypatch, capsys):
     from tonefx_vfx import marketplace, workspace
-    _, token = person(env, ['publish'])
+    _, token = person(env, ['publish', 'verified'])
     assert run(capsys, 'init', str(tmp_path / 'ws'))[0] == 0
     monkeypatch.chdir(tmp_path / 'ws')
     monkeypatch.setenv('VFX_SDK_REFRESH_TOKEN', token)
@@ -207,7 +260,7 @@ def test_changed_code_is_sent_as_a_derived_publication(env, tmp_path, monkeypatc
     m['targets']['pocketmaster'] = {'blocks': ['pre']}
     (folder / 'manifest.json').write_text(json.dumps(m))
 
-    what = ['publish', name, '--derived', '--target', 'pocketmaster', '--description', 'Adapted drive for testing.', '--yes']
+    what = ['publish', name, '--channel', 'verified', '--derived', '--target', 'pocketmaster', '--description', 'Adapted drive for testing.', '--yes']
     assert run(capsys, 'preview', name)[0] == 0
     code, out = run(capsys, *what)
     assert code == 1 and '--target pocketmaster' in out['error'], out

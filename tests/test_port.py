@@ -80,29 +80,11 @@ def test_sources_of_several_files_come_back_apart(tmp_path):
         port.split_sources('/* ==== ../x.c ==== */\nint x;\n\n')
 
 
-def test_a_private_source_needs_fwdev(shop, tmp_path):
-    work, source, listed = shop
+def test_a_private_source_is_not_downloaded(shop, tmp_path):
+    work, _, listed = shop
     listed.update(openSource=False, license=None, files={'vfx': 'gp150.vfx', 'preview': 'preview.mp3', 'source': None})
-    settings = marketplace.Settings()
-    with pytest.raises(SdkError, match='fwdev'):
-        port.download(settings, work, 'soft-drive-abc123')
-
-    class fb:
-        s = settings
-
-        def query(collection, **equal):
-            return [{'id': 'soft-drive-abc123.v3', 'version': 3, 'authorId': 'ana', 'status': 'approved'}]
-
-        def call(url, **kw):
-            return source.encode()
-    session = type('S', (), {'fwdev': True, 'fb': fb})
-    folder, _ = port.download(settings, work, 'soft-drive-abc123', session=session)
-    with open(folder + '/.gitignore') as f:
-        assert f.read() == '*\n'
-    add_pocketmaster(folder)
-    meta, data = port.pack(settings, folder, str(tmp_path / 'p'), session=session)
-    assert meta['openSource'] is False and data['effect.c'] == source.encode()
-
+    with pytest.raises(SdkError, match='does not publish its source'):
+        port.download(marketplace.Settings(), work, 'soft-drive-abc123')
 
 def test_changed_code_is_a_derived_publication(shop, tmp_path):
     work, _, listed = shop
