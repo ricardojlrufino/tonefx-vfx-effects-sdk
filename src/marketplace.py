@@ -108,7 +108,11 @@ class Firebase:
         """a new file only (storage.rules): one already there from an earlier try must hold the same bytes"""
         name = urllib.parse.quote(path, safe='')
         edge = 'vfx-' + hashlib.sha256(data).hexdigest()[:32]           # the multipart request of the web SDK
-        meta = json.dumps({'name': path, 'contentType': kind})
+        meta = {'name': path, 'contentType': kind}
+        # community pictures and previews never change under the same name: the store's visitors keep them for a year
+        if path.startswith('community/') and path.endswith(('.webp', '.mp3')):
+            meta['cacheControl'] = 'public, max-age=31536000, immutable'
+        meta = json.dumps(meta)
         body = ('--%s\r\nContent-Type: application/json; charset=utf-8\r\n\r\n%s\r\n--%s\r\nContent-Type: %s\r\n\r\n'
                 % (edge, meta, edge, kind)).encode() + data + ('\r\n--%s--' % edge).encode()
         try:
