@@ -85,7 +85,12 @@ const char *a64_check(const uint8_t *rec, uint32_t len, struct a64_info *info)
     if (image > len || isize > len - image || (image & 15u) || !isize || isize > memsz || memsz > A64_MAX_IMAGE ||
         (memsz & 15u))
         return "the image is outside the record";
-    if (init >= isize || process >= isize || ((init | process) & 3u))
+#ifdef __aarch64__
+    const uint32_t align = 3u;                                  /* instructions are words */
+#else
+    const uint32_t align = 0;                                   /* x86-64: a function starts at any byte */
+#endif
+    if (init >= isize || process >= isize || ((init | process) & align))
         return "Init or Process is outside the image";
     if (nrel > isize / 8 || rel > len || 4u * nrel > len - rel || (rel & 3u))
         return "the relocations are outside the record";
