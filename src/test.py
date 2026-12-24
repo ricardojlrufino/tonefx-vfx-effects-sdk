@@ -17,7 +17,7 @@ import tempfile
 from . import TARGETS, SdkError, build as builds, use_spec
 
 N, BLOCKS, BYPASS = 64, 900, (500, 600)
-EMULATED = ('gp50', 'gp150', 'matribox2pro', 'vfx-arm64')
+EMULATED = ('gp50', 'gp150', 'matribox2pro', 'vfx-arm64', 'vfx-x86_64')
 
 
 def _load(target, name):
@@ -99,26 +99,15 @@ class _Arm64:
     """the record loaded by the target's reference loader, in a small aarch64 program: run by qemu on other computers"""
     rate = 48000
     cost = buffer_limit = None
+    target = 'vfx-arm64'
 
     def __init__(self, record, manifest, profile, work):
-        import vfxhost
-        pack, folder = _load('vfx-arm64', 'pack'), os.path.join(TARGETS, 'vfx-arm64', 'loader')
+        pack, folder = _load(self.target, 'pack'), os.path.join(TARGETS, 'vfx-arm64', 'loader')
         info = pack.parse(record)
         self.says = (info['id'] == int(manifest['id'], 16) and info['name'] == manifest['name']
                      and [(k['name'], k['idx'], k['max']) for k in info['knobs']]
                      == [(p['name'], p['idx'], p['max']) for p in manifest['params']])
-        exe = os.path.join(work, 'a64harness')
-        r = subprocess.run([vfxhost.find_zig(), 'cc', '-target', 'aarch64-linux-musl', '-O2', '-static', '-I', folder,
-                            os.path.join(folder, 'harness.c'), os.path.join(folder, 'a64load.c'), '-o', exe],
-                           capture_output=True, text=True)
-        if r.returncode:
-            raise ValueError('the harness did not build:\n' + r.stderr)
-        run = [exe]
-        if platform.machine() not in ('aarch64', 'arm64'):
-            qemu = shutil.which('qemu-aarch64-static') or shutil.which('qemu-aarch64')
-            if not qemu:
-                raise SdkError('testing vfx-arm64 on this computer needs qemu-user (qemu-aarch64-static)')
-            run = [qemu, exe]
+        run = self.harness(folder, work)
         self.word = {p['name']: p['idx'] for p in manifest['params']}
         self.knobs = [0.0] * 15
         for p in manifest['params']:
@@ -137,6 +126,17 @@ class _Arm64:
         self.proc.stdin.flush()
         return list(struct.unpack('<128f', self.proc.stdout.read(512)))
 
+    def harness(self, folder, work):
+        """-> the command that runs the harness"""
+        exe = os.path.join(work, 'a64harness')
+        _zig_exe('aarch64-linux-musl', folder, exe, ['-static'])
+        if platform.machine() in ('aarch64', 'arm64'):
+            return [exe]
+        qemu = shutil.which('qemu-aarch64-static') or shutil.which('qemu-aarch64')
+        if not qemu:
+            raise SdkError('testing vfx-arm64 on this computer needs qemu-user (qemu-aarch64-static)')
+        return [qemu, exe]
+
     def __del__(self):
         try:
             self.proc.stdin.close()
@@ -145,8 +145,35 @@ class _Arm64:
             pass
 
 
+def _zig_exe(triple, folder, exe, extra=()):
+    import vfxhost
+    r = subprocess.run([vfxhost.find_zig(), 'cc', '-target', triple, '-O2', *extra, '-I', folder,
+                        os.path.join(folder, 'harness.c'), os.path.join(folder, 'a64load.c'), '-o', exe],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise ValueError('the harness did not build:\n' + r.stderr)
+
+
+class _X86_64(_Arm64):
+    """the same record and loader for x86-64: a program of this computer, or the Windows one under wine (VFX_WINE=1)"""
+    target = 'vfx-x86_64'
+
+    def harness(self, folder, work):
+        if platform.machine().lower() not in ('x86_64', 'amd64'):
+            raise SdkError('testing vfx-x86_64 needs an x86-64 computer')
+        windows = os.name == 'nt' or bool(os.environ.get('VFX_WINE'))
+        exe = os.path.join(work, 'x86harness' + ('.exe' if windows else ''))
+        _zig_exe('x86_64-windows-gnu' if windows else 'x86_64-linux-musl', folder, exe, () if windows else ['-static'])
+        if windows and os.name != 'nt':
+            wine = shutil.which('wine')
+            if not wine:
+                raise SdkError('VFX_WINE needs wine')
+            return [wine, exe]
+        return [exe]
+
+
 RUNNERS = {'gp50': lambda *args: _load('gp50', 'emulator').Runner(*args),
-           'gp150': _Gp150, 'matribox2pro': _Matribox, 'vfx-arm64': _Arm64}
+           'gp150': _Gp150, 'matribox2pro': _Matribox, 'vfx-arm64': _Arm64, 'vfx-x86_64': _X86_64}
 
 
 def run_target(effect_dir, target, work, check=True):

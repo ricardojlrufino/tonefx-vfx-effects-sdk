@@ -90,7 +90,7 @@ def read_elf(path):
             for k in range(sz // 24):
                 r_off, r_info, addend = struct.unpack_from('<QQq', e, off + 24 * k)
                 if r_info != R_RELATIVE:
-                    raise ValueError('relocation type %d: the image may only hold R_AARCH64_RELATIVE '
+                    raise ValueError('relocation type %d: the image may only hold relative relocations '
                                      '(no imported symbol, no thread local storage)' % (r_info & 0xffffffff))
                 if r_off & 7 or r_off + 8 > size:
                     raise ValueError('a relocation outside the image or not aligned')

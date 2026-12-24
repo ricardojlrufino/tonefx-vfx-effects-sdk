@@ -3,7 +3,39 @@
 
 #include <stddef.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/mman.h>
+#endif
+
+/* the x86-64 images (target vfx-x86_64) are built for the System V convention, whatever the host's is */
+#ifdef __x86_64__
+#define IMAGE_ABI __attribute__((sysv_abi))
+#else
+#define IMAGE_ABI
+#endif
+
+/* memsz bytes of zeros that can be written and run; 0 = none */
+static void *image_map(size_t size)
+{
+#ifdef _WIN32
+    return VirtualAlloc(0, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+#else
+    void *p = mmap(0, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    return p == MAP_FAILED ? 0 : p;
+#endif
+}
+
+static void image_unmap(void *p, size_t size)
+{
+#ifdef _WIN32
+    (void)size;
+    VirtualFree(p, 0, MEM_RELEASE);
+#else
+    munmap(p, size);
+#endif
+}
 
 enum { H_LEN = 8, H_IMAGE = 12, H_ISIZE = 16, H_MEMSZ = 20, H_INIT = 24, H_PROCESS = 28, H_NREL = 32, H_REL = 36,
        H_META = 40, H_COST = 44, H_FLAGS = 48, HEAD = 52 };
@@ -13,8 +45,8 @@ struct a64_module {
     uint8_t *base;
     size_t size;
     int dry;
-    void (*init)(const float *knobs, const uint32_t *beat_ms);
-    void (*process)(float *io, uint16_t nframes, const float *knobs, float *aux, const uint8_t *enabled,
+    void (IMAGE_ABI *init)(const float *knobs, const uint32_t *beat_ms);
+    void (IMAGE_ABI *process)(float *io, uint16_t nframes, const float *knobs, float *aux, const uint8_t *enabled,
                     const uint32_t *beat_ms, void *extra);
 };
 
@@ -125,22 +157,22 @@ struct a64_module *a64_load(const uint8_t *rec, uint32_t len)
     struct a64_module *m = (struct a64_module *)__builtin_malloc(sizeof *m);
     if (!m)
         return 0;
-    void *p = mmap(0, memsz, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p == MAP_FAILED) {
+    void *p = image_map(memsz);
+    if (!p) {
         __builtin_free(m);
         return 0;
     }
     m->base = p;
     m->dry = (int)(u32(rec + H_FLAGS) & 1u);
     m->size = memsz;
-    memcpy(m->base, rec + image, isize);                        /* the rest is zeros, from the kernel */
+    memcpy(m->base, rec + image, isize);                        /* the rest is zeros, from the system */
     for (uint32_t i = 0; i < nrel; i++) {
         uint64_t *slot = (uint64_t *)(m->base + u32(rec + rel + 4u * i));
         *slot += (uint64_t)(uintptr_t)m->base;
     }
     __builtin___clear_cache((char *)m->base, (char *)m->base + memsz);
-    m->init = (void (*)(const float *, const uint32_t *))(m->base + u32(rec + H_INIT));
-    m->process = (void (*)(float *, uint16_t, const float *, float *, const uint8_t *, const uint32_t *, void *))
+    m->init = (void (IMAGE_ABI *)(const float *, const uint32_t *))(m->base + u32(rec + H_INIT));
+    m->process = (void (IMAGE_ABI *)(float *, uint16_t, const float *, float *, const uint8_t *, const uint32_t *, void *))
         (m->base + u32(rec + H_PROCESS));
     return m;
 }
@@ -163,6 +195,6 @@ void a64_free(struct a64_module *m)
 {
     if (!m)
         return;
-    munmap(m->base, m->size);
+    image_unmap(m->base, m->size);
     __builtin_free(m);
 }

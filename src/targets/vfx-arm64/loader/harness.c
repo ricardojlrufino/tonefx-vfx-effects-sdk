@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: MIT */
-/* What `vfx-sdk test` runs for the vfx-arm64 target: loads a record and answers blocks. aarch64 Linux, run by qemu-aarch64-static
- * on other machines. stdin: u32 length and the record; then, per block, u8 enabled, 15 float knobs, 128 float samples.
+/* What `vfx-sdk test` runs for the vfx-arm64 and vfx-x86_64 targets: loads a record and answers blocks. aarch64 Linux, run by
+ * qemu-aarch64-static on other machines; x86-64 Linux or Windows. stdin: u32 length and the record; then, per block, u8 enabled, 15 float knobs, 128 float samples.
  * stdout: u8 status at the start (0 = loaded; else a64_check's text follows, zero ended); then 128 floats per block. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#endif
 #include "a64load.h"
 
 static int full(void *p, size_t n)
@@ -35,6 +38,10 @@ static void put(const void *p, size_t n)
 
 int main(void)
 {
+#ifdef _WIN32
+    _setmode(0, _O_BINARY);
+    _setmode(1, _O_BINARY);
+#endif
     uint32_t len;
     if (!full(&len, 4) || len > (1u << 20))
         return 1;
