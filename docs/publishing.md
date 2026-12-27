@@ -14,10 +14,10 @@ Publishing needs an account on the [marketplace](https://tonefx-hub.com/) with a
 | Review | none: on the shelf at once | an administrator, or 3 testers, approve it |
 | Who | publishing access ("Solicitar Acesso") | a new effect needs the "Verified" access; asking to verify a Community one does not |
 | Price | yours | yours |
-| Limit | 20 effects listed per account | 10 submissions waiting |
+| Limit | 5 effects listed per account | 10 submissions waiting |
 
 To have a Community effect **verified**, run the same folder with `--channel verified`: that is the request. It stays in the
-Community until it is approved, then it is Verified and its place among the 20 is free again. Testers are told by e-mail.
+Community until it is approved, then it is Verified and its place among the 5 is free again. Testers are told by e-mail.
 
 The source is always sent. `--license` publishes it under that licence; without it the source stays **private**: only you
 and the marketplace's administrator read it (testers do not). `--tested-on-device` records that you heard this build on the

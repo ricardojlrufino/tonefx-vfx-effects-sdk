@@ -239,7 +239,7 @@ def submit_port(fb, owner, author, meta, data, dry=False):
 
 # ---- community: published by its author at once, no review (the same shape firestore.rules `communityListing` asks) -----
 
-COMMUNITY_MAX = 20
+COMMUNITY_MAX = 5
 _LISTED = ('name', 'slot', 'fxid', 'target', 'description', 'price', 'openSource', 'license', 'knobs', 'params', 'dsp',
            'flashKB', 'ramKB', 'di', 'sha256')
 
