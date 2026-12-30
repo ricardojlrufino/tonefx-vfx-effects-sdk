@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Echo: an effect with a buffer that adapts to the memory it gets. It would like room for MAX_MS at the highest rate
+/* LabEcho: an effect with a buffer that adapts to the memory it gets. It would like room for MAX_MS at the highest rate
  * and works with less: the longest delay is then whatever fits. The delay is kept in milliseconds and turned into
  * samples with the rate the host gives.
  *
@@ -99,7 +99,7 @@ static void process(void *state, const struct vfx_io *io)
 
 VFX_EFFECT = {
     VFX_HEADER,
-    .name = "Echo", .category = "Delay", .block = VFX_DELAY,
+    .name = "LabEcho", .category = "Delay", .block = VFX_DELAY,
     .params = params, .nparams = VFX_COUNT(params), .traits = VFX_HAS_TAIL,
     .state_size = sizeof(struct state), .buffer_size = LEN * FRAME, .buffer_min = MIN_LEN * FRAME,
     .init = init, .process = process,

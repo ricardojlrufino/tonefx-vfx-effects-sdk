@@ -29,7 +29,7 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
    Run `vfx-sdk doctor`. In a folder with no `vfx-sdk.json`, run `vfx-sdk init`.
 2. **Understand the request**: what it should sound like, which knobs (most important first), which kind of block
    (gate, pre, wah, drive, amp, eq, mod, delay, reverb). Ask only what changes the result.
-3. **Create.** `vfx-sdk new <name> --template blank|gain|delay|tremolo|drive`, then edit `effects/<name>/effect.c`.
+3. **Create.** `vfx-sdk new <name> --template blank|gain|boost|wah|drive|amp|gate|eq|tremolo|ringmod|delay|reverb`, then edit `effects/<name>/effect.c`.
    Read the authoring guide first:
    https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk/blob/main/docs/authoring.md. The whole interface is
    `vfx_effect.h`, the only math is `vfx_math.h`.

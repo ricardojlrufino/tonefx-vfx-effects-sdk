@@ -2,7 +2,25 @@
 
 An effect is one C source that defines a descriptor (name, block, knobs, memory) and two functions, `init` and `process`.
 The complete reference is [`src/spec/include/vfx_effect.h`](../src/spec/include/vfx_effect.h); start from a template
-(`src/templates/`).
+(`src/templates/`), the one closest to your effect:
+
+| `--template` | Effect | Block | What it shows |
+|---|---|---|---|
+| `blank` | My Effect | pre | the skeleton |
+| `gain` | Gain | pre | one knob, smoothed |
+| `boost` | LabBoost | pre | gain in dB, a one pole filter |
+| `wah` | LabWah | wah | an envelope follower that moves a state-variable filter |
+| `drive` | LabDrive | drive | soft clipping, tone, level |
+| `amp` | LabAmp | amp | two clipping stages, five knobs smoothed together |
+| `gate` | LabGate | gate | threshold with hysteresis, attack and release |
+| `eq` | LabEQ | eq | biquads designed again only while a knob moves |
+| `tremolo` | LabTremolo | mod | an oscillator, named options |
+| `ringmod` | LabRing | mod | constant tables; larger than 8 KB, so some pedals store it in several slots |
+| `delay` | LabEcho | delay | a buffer that adapts to the memory granted, a tail |
+| `reverb` | LabReverb | reverb | eight delay lines in the large memory (128 KB) |
+
+They build for `gp150`, `gp200`, `matribox2pro` and `vfx-*`. `gp50` has no wah, no memory for `reverb` and no room for `ringmod`;
+`pocketmaster` takes only `boost`, `gate`, `tremolo`, `ringmod` and `delay` (and `blank`, `gain`).
 
 ## The rules (`vfx-sdk check` verifies them)
 
