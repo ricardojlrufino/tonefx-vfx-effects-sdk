@@ -20,8 +20,8 @@ In this page:
 - [Writing an effect](docs/authoring.md)
 - [Publishing to ToneFX Hub](docs/publishing.md)
 - [Porting effects to another pedal](docs/porting.md), and the firmware developer permission
-- [Developing the SDK](DEVELOPING_SDK.md#developing-the-sdk)
-- [Another pedal or firmware](DEVELOPING_SDK.md#another-pedal-or-firmware)
+- [Developing the SDK](DEVELOPING.md#developing-the-sdk)
+- [Another pedal or firmware](DEVELOPING.md#another-pedal-or-firmware)
 
 The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
 `src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
