@@ -17,7 +17,7 @@ import tempfile
 from . import TARGETS, SdkError, build as builds, use_spec
 
 N, BLOCKS, BYPASS = 64, 900, (500, 600)
-EMULATED = ('gp50', 'gp150', 'matribox2pro', 'vfx-arm64', 'vfx-x86_64')
+EMULATED = ('gp50', 'gp150', 'gp200', 'matribox2pro', 'vfx-arm64', 'vfx-x86_64')
 
 
 def _load(target, name):
@@ -173,6 +173,7 @@ class _X86_64(_Arm64):
 
 
 RUNNERS = {'gp50': lambda *args: _load('gp50', 'emulator').Runner(*args),
+           'gp200': lambda *args: _load('gp200', 'emulator').Runner(*args),
            'gp150': _Gp150, 'matribox2pro': _Matribox, 'vfx-arm64': _Arm64, 'vfx-x86_64': _X86_64}
 
 
@@ -208,7 +209,7 @@ def run_target(effect_dir, target, work, check=True):
     host = vfxhost.Host(vfxhost.build([os.path.join(effect_dir, s) for s in source['sources']], os.path.join(work, 'host')))
     index = {p.name.decode('latin1'): i for i, p in enumerate(host.params())}
     granted = host.d.buffer_size
-    if target == 'gp50':
+    if target in ('gp50', 'gp200'):
         descriptor = builds.builder().descriptor_reader.describe(
             [os.path.join(effect_dir, s) for s in source['sources']], os.path.join(work, 'grant'), source.get('cflags', []))
         _, memory, _ = builds.builder().resolve_target(source, descriptor, profile)
