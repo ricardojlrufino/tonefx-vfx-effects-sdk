@@ -52,6 +52,21 @@ def test_unknown_target(work):
         builds.build(folder, work.dist, ['nope'])
 
 
+def test_left_out_says_which_targets_a_publication_lacks_and_why(work):
+    folder = workspace.new(work, 'partial')
+    path = os.path.join(folder, 'manifest.json')
+    with open(path, encoding='utf-8') as f:
+        manifest = json.load(f)
+    manifest['targets'] = {'gp150': {}, 'gp200': {'blocks': ['nowhere']}}
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(manifest, f)
+    report = builds.build(folder, work.dist)
+    left = {t['target']: t['why'] for t in builds.left_out(report)}
+    assert set(left) == set(builds.targets()) - {'gp150'}
+    assert left['gp50'] == 'not in "targets" of manifest.json'
+    assert left['gp200'] == next(t['message'] for t in report['targets'] if t['target'] == 'gp200')
+
+
 def test_ids_are_provisional():
     assert all(0x7F000000 <= int(workspace.new_id(), 16) <= 0x7FFFFFFF for _ in range(50))
 

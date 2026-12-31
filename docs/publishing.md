@@ -21,8 +21,9 @@ Community until it is approved, then it is Verified and its place among the 5 is
 
 The source is always sent. `--license` publishes it under that licence; without it the source stays **private**: only you
 and the marketplace's administrator read it (testers do not). `--tested-on-device` records that you heard this build on the
-pedal. A Community publication carries a build for every pedal of `manifest.json`; the marketplace distributes the gp150
-build today. `publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
+pedal. A Community publication carries a build for every target in `"targets"` of `manifest.json`, and no other. Before
+you confirm, `publish` lists the targets of this SDK that are **left out** and why: not in the manifest, or it did not
+build. To include one, add it (`"gp200": {}`), try it (`vfx-sdk test`) and publish. `publication.json`, written in the effect folder, keeps the listing: commit it with the effect.
 
 Your effects and their reviews are at [Account](https://tonefx-hub.com/#/account).
 

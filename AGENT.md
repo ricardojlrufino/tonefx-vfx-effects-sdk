@@ -50,6 +50,8 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
    - Ask the channel. `community` (default) puts it on the shelf **at once, without review**: say so before the yes.
      `--channel verified` sends it to review (a new effect needs the "Verified" access) or, for a Community effect, asks for
      its verification. `vfx-sdk status` shows the review.
+   - In the Community only the targets of `manifest.json` go. The summary lists the ones `left out` and why (`leftOut` with
+     `--json`): show them, and ask whether to add any before the yes.
    - Keep `effects/<name>/publication.json`: it ties new versions to the same listing.
 
 ## When something fails
