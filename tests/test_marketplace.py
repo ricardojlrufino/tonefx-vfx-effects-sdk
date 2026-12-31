@@ -166,6 +166,8 @@ def test_community_then_verification(env, tmp_path, monkeypatch, capsys):
     what = ['publish', name, '--description', 'A community drive for testing.', '--price', '5', '--yes']
     code, out = run(capsys, *what)
     assert code == 0 and out['result'] == 'published version 1 in the Community', out
+    listed = set(m['targets'])
+    assert set(out['targets']) == listed and 'gp50' in {t['target'] for t in out['leftOut']} and not listed & {t['target'] for t in out['leftOut']}, out
     code, out = run(capsys, *what)
     assert code == 0 and out['result'].startswith('nothing to send'), out
     what[3] = 'A community drive, second text.'

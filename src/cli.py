@@ -303,9 +303,11 @@ def cmd_publish(a):
     if (a.channel == 'community' or verifying) and not session.fb.confirmed:
         raise SdkError('confirm the e-mail of the account first: %s/#/account/effects' % session.fb.s.site)
     targets = list(dict.fromkeys([meta['target'], *builds.authoring(folder).get('targets', {})]))
+    left = []
     if a.channel == 'community':
         built = builds.build(folder, os.path.join(work.build, 'publish', name), None)
         targets = [t['target'] for t in built['targets'] if t['ok']]
+        left = builds.left_out(built)
         if meta['target'] not in targets:
             raise SdkError('it does not build for the %s' % meta['target'])
         with open(built['file'], 'rb') as f:
@@ -317,6 +319,9 @@ def cmd_publish(a):
     if link:
         shown += '\n  made from %(name)s (%(pubId)s) by %(author)s; yours, linked to it' % link
     if a.channel == 'community':
+        shown += '\n  targets: ' + ', '.join(targets)
+        if left:
+            shown += '\n  left out:' + ''.join('\n    %(target)s: %(why)s' % t for t in left)
         question = ('Publish this effect NOW in the Community, without review, for %s, in the name of %s?'
                     % (', '.join(targets), session.name))
         send = lambda dry: marketplace.publish_community(session.fb, session.owner, session.name, meta, data, targets, dry)
@@ -336,7 +341,10 @@ def cmd_publish(a):
         except urllib.error.HTTPError as e:
             raise SdkError('the marketplace refused it (%d): 10 submissions may be waiting already, or this effect belongs to '
                            'another account' % e.code)
-    return {'ok': True, 'result': done, 'submission': summary}, shown + '\n' + done
+    out = {'ok': True, 'result': done, 'submission': summary}
+    if a.channel == 'community':
+        out.update(targets=targets, leftOut=left)
+    return out, shown + '\n' + done
 
 
 def cmd_status(a):

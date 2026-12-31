@@ -65,6 +65,13 @@ def build(effect_dir, out, only=None, check=True, work=None):
             'targets': [{'target': t, 'ok': ok, 'message': m} for t, ok, m in report]}
 
 
+def left_out(report):
+    """the targets of this SDK a build() of the whole manifest did not make -> [{'target', 'why'}]"""
+    tried = {t['target']: t for t in report['targets']}
+    return [{'target': t, 'why': tried[t]['message'] if t in tried else 'not in "targets" of manifest.json'}
+            for t in targets() if not (t in tried and tried[t]['ok'])]
+
+
 def container(vfx_path, target):
     """(manifest, container bytes) of one target of a .vfx file"""
     use_spec()
