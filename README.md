@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ricardojlrufino/vfx-guitar-plugin-spec/main/assets/vfx-logo.webp" alt="VFX logo" width="420">
+  <img src="https://raw.githubusercontent.com/tonefx-hub/vfx-guitar-plugin-spec/main/assets/vfx-logo.webp" alt="VFX logo" width="420">
 </p>
 
 # ToneFX VFX Effects SDK
@@ -23,7 +23,7 @@ In this page:
 - [Developing the SDK](DEVELOPING.md#developing-the-sdk)
 - [Another pedal or firmware](DEVELOPING.md#another-pedal-or-firmware)
 
-The contract behind it is the [VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), pinned in
+The contract behind it is the [VFX specification](https://github.com/tonefx-hub/vfx-guitar-plugin-spec), pinned in
 `src/spec/`. Open effects made with it: [tonefx-vfx-oss-effects](https://github.com/ricardojlrufino/tonefx-vfx-oss-effects).
 
 ## Pedals
@@ -41,7 +41,7 @@ The contract behind it is the [VFX specification](https://github.com/ricardojlru
 Open your AI coding agent in an empty folder for your effects and paste:
 
 ```text
-Read https://raw.githubusercontent.com/ricardojlrufino/tonefx-vfx-effects-sdk/main/AGENT.md and follow it: install the
+Read https://raw.githubusercontent.com/tonefx-hub/tonefx-vfx-effects-sdk/main/AGENT.md and follow it: install the
 SDK and initialize a workspace here, then ask me which effect I want to build.
 ```
 
@@ -49,7 +49,7 @@ SDK and initialize a workspace here, then ask me which effect I want to build.
 
 ```sh
 python -m venv .toolchain/venv && . .toolchain/venv/bin/activate      # Windows: .toolchain\venv\Scripts\activate
-pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk"
+pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/tonefx-hub/tonefx-vfx-effects-sdk"
 vfx-sdk doctor
 vfx-sdk init my-effects && cd my-effects
 vfx-sdk new soft-drive --template drive

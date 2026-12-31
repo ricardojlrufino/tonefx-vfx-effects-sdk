@@ -11,7 +11,7 @@ The complete reference is [`src/spec/include/vfx_effect.h`](../src/spec/include/
 3. No `double` (unless declared with `VFX_NEEDS_DOUBLE`, which some pedals refuse). Write `1.0f`.
 4. Only the math of `vfx_math.h`: there is no libc and no libm.
 5. Bypass (`io->enabled == 0`) must give the input back, after at most one block. Fade, do not jump. A delay or a reverb
-   that keeps sounding declares `VFX_HAS_TAIL` and follows [the tail rules](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/spec/03-tail.md).
+   that keeps sounding declares `VFX_HAS_TAIL` and follows [the tail rules](https://github.com/tonefx-hub/vfx-guitar-plugin-spec/blob/main/spec/03-tail.md).
 6. Order knobs by importance: a pedal with fewer keeps the first ones and holds the rest at the default.
 
 Audio is stereo, interleaved, full scale 1.0, processed in place, at most 64 frames per call. Smooth the knobs over the
@@ -69,7 +69,7 @@ The table is the one of the delays and modulations of [waveod](https://github.co
   blocks, in order), and `"params"` (changes by knob name, `{"Time": {"default": 200}}`, `"hidden": true`).
 - `cflags`: for example `["-Os"]` when the effect is too big for a slot.
 
-The fields are described in the [specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec/blob/main/spec/04-manifest.md).
+The fields are described in the [specification](https://github.com/tonefx-hub/vfx-guitar-plugin-spec/blob/main/spec/04-manifest.md).
 
 ## Memory and cost
 

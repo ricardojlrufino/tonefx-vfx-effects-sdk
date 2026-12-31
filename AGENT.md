@@ -23,7 +23,7 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 
    ```sh
    python3 -m venv .toolchain/venv && . .toolchain/venv/bin/activate     # Windows: .toolchain\venv\Scripts\activate
-   pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk"
+   pip install "tonefx-vfx-sdk[emu,preview] @ git+https://github.com/tonefx-hub/tonefx-vfx-effects-sdk"
    ```
 
    Run `vfx-sdk doctor`. In a folder with no `vfx-sdk.json`, run `vfx-sdk init`.
@@ -31,7 +31,7 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
    (gate, pre, wah, drive, amp, eq, mod, delay, reverb). Ask only what changes the result.
 3. **Create.** `vfx-sdk new <name> --template blank|gain|delay|tremolo|drive`, then edit `effects/<name>/effect.c`.
    Read the authoring guide first:
-   https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk/blob/main/docs/authoring.md. The whole interface is
+   https://github.com/tonefx-hub/tonefx-vfx-effects-sdk/blob/main/docs/authoring.md. The whole interface is
    `vfx_effect.h`, the only math is `vfx_math.h`.
 4. **Loop until green**: `vfx-sdk check <name>` (rules), `vfx-sdk build <name>` (says, per pedal, whether it fits and why
    not), `vfx-sdk test <name>` (the pedals' emulators, bit for bit). Fix the cause; never weaken a check.
@@ -56,7 +56,7 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 
 | Message | What to do |
 |---|---|
-| porting somebody's published effect to another pedal | follow https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk/blob/main/docs/porting.md |
+| porting somebody's published effect to another pedal | follow https://github.com/tonefx-hub/tonefx-vfx-effects-sdk/blob/main/docs/porting.md |
 | "does not publish its source" | a closed effect: nobody but its author and the administrator has the source |
 | "confirm the e-mail" | the person opens the address in the message, sends the confirmation and runs `vfx-sdk login` again |
 | "cannot publish yet" or "needs publishing access" | the person asks for it with "Solicitar Acesso" on the marketplace; an administrator grants it |
