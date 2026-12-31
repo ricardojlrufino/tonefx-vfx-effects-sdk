@@ -1,0 +1,244 @@
+{
+  "spec": "0.2",
+  "id": "gp200",
+  "abi": 1,
+  "cpu": {
+    "compiler": "zig",
+    "flags": [
+      "-target",
+      "thumb-freestanding-eabihf",
+      "-mcpu=cortex_m7+fp_armv8d16",
+      "-mfloat-abi=hard",
+      "-O2",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fno-stack-protector",
+      "-fno-sanitize=all",
+      "-fno-trigraphs",
+      "-fno-common",
+      "-ffp-contract=off",
+      "-std=c11"
+    ]
+  },
+  "audio": {
+    "rate": 44100,
+    "max_frames": 64
+  },
+  "params": {
+    "max": 15
+  },
+  "provides": [
+    "dry",
+    "double"
+  ],
+  "reserved": 64,
+  "blocks": {
+    "pre": {
+      "menu": "PRE",
+      "index": 0,
+      "memory": {
+        "fast": 58368,
+        "large": 353280
+      },
+      "link": {
+        "code": [
+          "0x00033200",
+          16384
+        ],
+        "fast": "0x20204000",
+        "large": "0x815ba000"
+      }
+    },
+    "wah": {
+      "menu": "WAH",
+      "index": 1,
+      "memory": {
+        "fast": 17408,
+        "large": 0
+      },
+      "link": {
+        "code": [
+          "0x00037200",
+          8192
+        ],
+        "fast": "0x20212400",
+        "large": "0x81610400"
+      }
+    },
+    "drive": {
+      "menu": "DST",
+      "index": 2,
+      "memory": {
+        "fast": 141312,
+        "large": 143360
+      },
+      "link": {
+        "code": [
+          "0x00039200",
+          21504
+        ],
+        "fast": "0x20216800",
+        "large": "0x81610400"
+      }
+    },
+    "amp": {
+      "menu": "AMP",
+      "index": 3,
+      "memory": {
+        "fast": 141312,
+        "large": 143360
+      },
+      "link": {
+        "code": [
+          "0x0003e600",
+          21504
+        ],
+        "fast": "0x00043a00",
+        "large": "0x81633400"
+      }
+    },
+    "gate": {
+      "menu": "NR",
+      "index": 4,
+      "memory": {
+        "fast": 16384,
+        "large": 0
+      },
+      "link": {
+        "code": [
+          "0x00066200",
+          8192
+        ],
+        "fast": "0x20239000",
+        "large": "0x81656400"
+      }
+    },
+    "eq": {
+      "menu": "EQ",
+      "index": 6,
+      "memory": {
+        "fast": 1024,
+        "large": 0
+      },
+      "link": {
+        "code": [
+          "0x0006b600",
+          10240
+        ],
+        "fast": "0x2024e800",
+        "large": "0x81673c00"
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 7,
+      "memory": {
+        "fast": 58368,
+        "large": 353280
+      },
+      "link": {
+        "code": [
+          "0x0006de00",
+          16384
+        ],
+        "fast": "0x2024ec00",
+        "large": "0x81673c00"
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 8,
+      "memory": {
+        "fast": 3072,
+        "large": 4234240
+      },
+      "link": {
+        "code": [
+          "0x00071e00",
+          12288
+        ],
+        "fast": "0x2025d000",
+        "large": "0x816ca000"
+      }
+    },
+    "reverb": {
+      "menu": "RVB",
+      "index": 9,
+      "memory": {
+        "fast": 1024,
+        "large": 614400
+      },
+      "link": {
+        "code": [
+          "0x00074e00",
+          12288
+        ],
+        "fast": "0x2025dc00",
+        "large": "0x81ad3c00"
+      }
+    }
+  },
+  "binding": {
+    "adapter": "../_abi/vfx1/adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 32000
+  },
+  "midi": {
+    "port": "GP-200",
+    "open_command": null
+  },
+  "firmware": [
+    {
+      "model": "GP-200",
+      "version": "V1.8.2",
+      "proof": {
+        "pre": "emulator",
+        "wah": "emulator",
+        "drive": "emulator",
+        "amp": "emulator",
+        "gate": "emulator",
+        "eq": "emulator",
+        "mod": "emulator",
+        "delay": "emulator",
+        "reverb": "emulator"
+      }
+    },
+    {
+      "model": "GP-200LT",
+      "version": "V1.8.0",
+      "proof": {
+        "pre": "emulator",
+        "wah": "emulator",
+        "drive": "emulator",
+        "amp": "emulator",
+        "gate": "emulator",
+        "eq": "emulator",
+        "mod": "emulator",
+        "delay": "emulator",
+        "reverb": "emulator"
+      }
+    },
+    {
+      "model": "GP-200JR",
+      "version": "V1.8.0",
+      "proof": {
+        "pre": "emulator",
+        "wah": "emulator",
+        "drive": "emulator",
+        "amp": "emulator",
+        "gate": "emulator",
+        "eq": "emulator",
+        "mod": "emulator",
+        "delay": "emulator",
+        "reverb": "emulator"
+      }
+    }
+  ]
+}

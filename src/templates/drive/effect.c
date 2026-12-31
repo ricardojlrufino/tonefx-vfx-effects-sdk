@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* A soft overdrive: gain into a smooth clipper, a one pole tone control and an output level. */
+/* LabDrive, a soft overdrive: gain into a smooth clipper, a one pole tone control and an output level. */
 #include "vfx_effect.h"
 #include "vfx_math.h"
 
@@ -63,7 +63,7 @@ static void process(void *state, const struct vfx_io *io)
 
 VFX_EFFECT = {
     VFX_HEADER,
-    .name = "Soft Drive", .category = "Drive", .block = VFX_DRIVE,
+    .name = "LabDrive", .category = "Drive", .block = VFX_DRIVE,
     .params = params, .nparams = VFX_COUNT(params),
     .state_size = sizeof(struct state),
     .init = init, .process = process,

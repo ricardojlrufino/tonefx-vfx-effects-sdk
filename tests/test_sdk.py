@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """The SDK end to end: a workspace, every template built for the full targets and run in their emulators."""
+import json
 import os
 
 import pytest
@@ -17,6 +18,15 @@ def work(tmp_path_factory):
 def test_init_writes_the_guide(work):
     assert os.path.isfile(os.path.join(work.root, 'vfx-sdk.json'))
     assert os.path.isfile(os.path.join(work.root, 'CLAUDE.md'))
+
+
+def test_templates_have_identifiers_of_their_own():
+    """built straight from src/templates, without `vfx-sdk new`, they can be on a pedal together"""
+    found = []
+    for t in workspace.templates():
+        with open(os.path.join(workspace.TEMPLATES, t, 'manifest.json'), encoding='utf-8') as f:
+            found.append(int(json.load(f)['id'], 16))
+    assert len(set(found)) == len(found) and all(0x7F000000 < i <= 0x7FFFFFFF for i in found)
 
 
 @pytest.mark.parametrize('template', workspace.templates())

@@ -1,0 +1,9 @@
+{
+  "manifest": 2,
+  "sources": ["effect.c"],
+  "id": "0x7FC201FC",
+  "targets": {
+    "gp150": {},
+    "matribox2pro": {}
+  }
+}
