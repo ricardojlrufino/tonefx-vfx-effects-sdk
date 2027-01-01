@@ -1,0 +1,107 @@
+{
+  "spec": "0.2",
+  "id": "ampero2-stage",
+  "abi": 1,
+  "cpu": {
+    "compiler": "selache",
+    "flags": [
+      "-proc",
+      "ADSP-21573",
+      "-char-size-8"
+    ]
+  },
+  "audio": {
+    "rate": 44100,
+    "max_frames": 32
+  },
+  "params": {
+    "max": 12
+  },
+  "provides": [],
+  "reserved": 0,
+  "blocks": {
+    "gate": {
+      "menu": "DYN",
+      "index": 0,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "pre": {
+      "menu": "FREQ",
+      "index": 1,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "wah": {
+      "menu": "WAH",
+      "index": 2,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "drive": {
+      "menu": "DRV",
+      "index": 3,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "eq": {
+      "menu": "EQ",
+      "index": 8,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "mod": {
+      "menu": "MOD",
+      "index": 9,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "delay": {
+      "menu": "DLY",
+      "index": 10,
+      "memory": {
+        "shared": 700000
+      }
+    },
+    "reverb": {
+      "menu": "RVB",
+      "index": 11,
+      "memory": {
+        "shared": 700000
+      }
+    }
+  },
+  "binding": {
+    "adapter": "adapter.c",
+    "packer": "pack.py"
+  },
+  "container": {
+    "max_bytes": 8704
+  },
+  "midi": {
+    "port": "Ampero II Stage",
+    "open_command": null
+  },
+  "firmware": [
+    {
+      "model": "Ampero II Stage",
+      "version": "V1.7.0 with UI-QUAD-v29-SLOT-v2-VFX",
+      "proof": {
+        "gate": "build",
+        "pre": "build",
+        "wah": "build",
+        "drive": "build",
+        "eq": "build",
+        "mod": "build",
+        "delay": "build",
+        "reverb": "build"
+      }
+    }
+  ]
+}
