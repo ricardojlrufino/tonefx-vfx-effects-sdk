@@ -57,6 +57,8 @@ def cmd_doctor(a):
                                      ('soundfile', 'soundfile', 'preview', 'preview'), *pedal):
         ok = _has(module)
         add(name, ok, use if ok else '%s: %s' % (use, INSTALL % extra), 'optional')
+    for name, found, detail in builds.compilers():
+        add(name, found, detail, 'optional')
     for name, profile in builds.targets().items():
         add('target ' + name, True, ', '.join('%s %s' % (p['model'], p['version']) for p in profile['firmware']), 'info')
     ok = all(c['ok'] for c in checks if c['need'] == 'required')

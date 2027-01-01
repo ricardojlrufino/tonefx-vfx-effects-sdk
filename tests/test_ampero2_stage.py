@@ -3,12 +3,48 @@ import json
 import os
 from pathlib import Path
 import struct
+import sys
 
 import pytest
 from tonefx_vfx import build as builds, cli, test as emulate, use_spec, workspace
 
 TARGET = 'ampero2-stage'
 pack = emulate._load(TARGET, 'pack')
+# a stand-in for CCES, over selache: it checks the calls, the definitions, the linker file and the symbol list, not the real compiler
+CC21K = r'''#!%s
+import importlib.util, os, re, subprocess, sys
+a = sys.argv[1:]
+root, bin_ = os.environ['SELACHE'], os.environ.get('SELACHE_BIN') or os.path.join(os.environ['SELACHE'], 'target', 'release')
+assert a[:5] == ['-proc', 'ADSP-SC589', '-si-revision', 'any', '-char-size-8'], a
+base = ['-proc', 'ADSP-21573']
+if '-c' in a:
+    assert '-Os' in a and '-c99' in a
+    rest = [x for x in a[5:] if x not in ('-Os', '-c99')]
+    sys.exit(subprocess.run([bin_ + '/selcc', *base, '-char-size-8', *rest, '-I', root + '/libsel/include'], env=dict(os.environ, SELCC_NO='inline_calls')).returncode)
+ldf = open('slot.ldf').read()
+assert 'libcc.dlb' in ldf and 'KEEP(slot_create., vfx_destroy., vfx_process.)' in ldf
+at, end = re.search(r'START\((0x\w+)\) END\((0x\w+)\)', ldf).groups()
+open('stand.ldf', 'w').write(open(os.environ['STAND_LDF']).read() %% ('ADSP-21573', int(at, 16), int(end, 16)))
+objects = [x for x in a[5:] if x.endswith('.doj')]
+spec = importlib.util.spec_from_file_location('pack', '%s')      # the run-time library, which the real one has of its own
+pack = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pack)
+objects += pack._runtime(pack.Selache(), '.', objects)
+sys.exit(subprocess.run([bin_ + '/seld', *base, '-T', 'stand.ldf', '-o', 'slot.dxe', *objects]).returncode)
+''' % (sys.executable, pack.__file__)
+ELFSYMS = r'''#!%s
+import struct, sys
+e = open(sys.argv[1], 'rb').read()
+at, (size, n, _) = struct.unpack_from('<I', e, 32)[0], struct.unpack_from('<3H', e, 46)
+secs = [struct.unpack_from('<10I', e, at + i * size) for i in range(n)]
+for s in secs:
+    if s[1] == 2:
+        for o in range(s[4], s[4] + s[5], 16):
+            name, value = struct.unpack_from('<II', e, o)
+            name += secs[s[6]][4]
+            print('  %%s. = 0x%%08x;' %% (e[name:e.index(b'\0', name)].decode().rstrip('.'), value))
+''' % sys.executable
+
 compiler = pytest.mark.skipif(not os.environ.get('SELACHE'), reason='needs the selache compiler (SELACHE)')
 SYNCED = [dict(name='Time', min=20, max=1000, step=1, default=400, unit='ms', sync='Sync', idx=0),
           dict(name='Sync', min=0, max=1, step=1, default=0, switch=True, options=['Off', 'On'], idx=1),
@@ -98,3 +134,83 @@ def test_record(tmp_path, template):
 def test_too_large_is_refused(tmp_path):
     out = built(tmp_path, 'ringmod')
     assert not out['targets'][0]['ok'] and '8704' in out['targets'][0]['message']
+
+
+# ---------------------------------------------------------------- CCES or selache
+
+@pytest.fixture(autouse=True)
+def no_cces(monkeypatch, tmp_path):
+    """the tests do not depend on what this computer has: $CCES names a folder without it"""
+    monkeypatch.setenv('CCES', str(tmp_path / 'no-cces'))
+    monkeypatch.delenv('AMPERO2_COMPILER', raising=False)
+    sys._ampero2_said.clear()
+
+
+def stand_in(monkeypatch, tmp_path, cc21k=CC21K):
+    folder = tmp_path / 'cces'
+    folder.mkdir()
+    for name, text in (('cc21k', cc21k), ('elfsyms', ELFSYMS)):
+        (folder / name).write_text(text)
+        (folder / name).chmod(0o755)
+    (tmp_path / 'stand.ldf').write_text(pack.LINKER)
+    monkeypatch.setenv('CCES', str(folder))
+    monkeypatch.setenv('STAND_LDF', str(tmp_path / 'stand.ldf'))
+
+
+stands = pytest.mark.skipif(os.name == 'nt', reason='the stand-in for CCES is a script')
+
+
+@compiler
+def test_without_cces_warns_once_and_uses_selache(tmp_path, capfd):
+    for name in ('one', 'two'):
+        (tmp_path / name).mkdir()
+        assert built(tmp_path / name, 'gain')['targets'][0]['ok']
+    out, err = capfd.readouterr()
+    assert err.count('CCES was not found') == 1 and 'selache' in err and 'CCES' not in out
+
+
+@compiler
+@stands
+@pytest.mark.parametrize('template', ['gain', 'delay'])
+def test_cces_is_used_when_there(tmp_path, monkeypatch, capfd, template):
+    monkeypatch.setenv('SELCC_NO', 'inline_calls')
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'b').mkdir()
+    plain = built(tmp_path / 'a', template)
+    capfd.readouterr()
+    stand_in(monkeypatch, tmp_path)
+    out = built(tmp_path / 'b', template)
+    assert out['targets'][0]['ok'], out
+    assert 'warning' not in capfd.readouterr().err
+    assert builds.container(out['file'], TARGET) == builds.container(plain['file'], TARGET)     # the same compiler underneath
+
+
+@compiler
+@stands
+def test_cces_that_fails_warns_and_falls_back(tmp_path, monkeypatch, capfd):
+    stand_in(monkeypatch, tmp_path, '#!/bin/sh\necho "licence expired" >&2\nexit 1\n')
+    assert built(tmp_path, 'gain')['targets'][0]['ok']
+    err = capfd.readouterr().err
+    assert 'CCES failed' in err and 'licence expired' in err
+
+
+@stands
+def test_cces_alone_needs_the_cost(tmp_path, monkeypatch):
+    stand_in(monkeypatch, tmp_path)
+    monkeypatch.delenv('SELACHE', raising=False)
+    monkeypatch.delenv('SELACHE_BIN', raising=False)
+    assert [t.name for t in pack.compilers()] == ['CCES']
+
+    class Job:
+        manifest = {}
+    with pytest.raises(ValueError, match='cost'):
+        pack._cost(Job)
+
+
+def test_a_compiler_can_be_demanded(monkeypatch):
+    monkeypatch.setenv('AMPERO2_COMPILER', 'cces')
+    with pytest.raises(ValueError, match='CCES was not found'):
+        pack.compilers()
+    monkeypatch.setenv('AMPERO2_COMPILER', 'gcc')
+    with pytest.raises(ValueError, match='AMPERO2_COMPILER'):
+        pack.compilers()

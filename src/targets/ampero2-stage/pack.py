@@ -8,14 +8,21 @@
     the knobs: "KNB1" (names, ranges, display) and "DSC1" (category, cost, tail, and each knob's unit and flags for command 0x1001)
 
 The two DSP cores run the same record, each from a window of its own, so the image is linked at two addresses and the differences are its
-relocations. The compiler is selache (https://github.com/js216/selache, GPL-3.0; its run-time library is MIT): no compiler of the maker is needed.
-It is found in $SELACHE, a checkout built with `cargo build --release`.
+relocations.
+
+Two compilers serve, and the record has the same form from either:
+    CCES      CrossCore Embedded Studio, Analog Devices' own (commercial): smaller code. Used when it is installed: $CCES, the usual folders or the PATH
+    selache   https://github.com/js216/selache (GPL-3.0; its run-time library is MIT), a checkout in $SELACHE built with `cargo build --release`
+CCES is never needed: without it, or when it fails (an expired licence), a warning is printed and selache compiles.
+$AMPERO2_COMPILER, "cces" or "selache", takes only that one.
 """
+import glob
 import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 
 CPU = 'ADSP-21573'
 BLOCKS = ('gate', 'pre', 'wah', 'drive', 'amp', 'eq', 'mod', 'delay', 'reverb')
@@ -45,36 +52,160 @@ PROCESSOR p0 {
 '''
 
 
+CCES_CPU = 'ADSP-SC589'                         # what the effects already heard on this pedal were compiled for
+CCES_LINKER = '''ARCHITECTURE(%s)
+$OBJECTS = $COMMAND_LINE_OBJECTS;
+$LIBRARIES = libcc.dlb, libc.dlb, libdsp.dlb;
+MEMORY { m { TYPE(BW RAM) START(0x%08x) END(0x%08x) WIDTH(8) } }
+PROCESSOR p0 {
+  KEEP(slot_create., vfx_destroy., vfx_process.)
+  OUTPUT($COMMAND_LINE_OUTPUT_FILE)
+  SECTIONS {
+    code SW { INPUT_SECTIONS($OBJECTS(seg_swco) $LIBRARIES(seg_swco seg_int_code_sw seg_int_code)) } > m
+    data BW { ___l2_uncached_start = .; ___l2_uncached_end = .;
+              INPUT_SECTIONS($OBJECTS(seg_dmda) $LIBRARIES(seg_dmda seg_int_data)) } > m
+  }
+}
+'''
+
+
+class ToolFailed(ValueError):
+    """a compiler or linker ended with an error"""
+
+
+def _run(cwd, command, check=True, env=None):
+    r = subprocess.run(command, cwd=cwd, capture_output=True, text=True, errors='replace', env=env)
+    if r.returncode and check:
+        raise ToolFailed('%s failed:\n%s' % (os.path.basename(command[0]), (r.stdout + r.stderr)[-3000:]))
+    return r
+
+
+_said = sys.__dict__.setdefault('_ampero2_said', set())        # this file is loaded again for every effect
+
+
+def _warn(text):
+    """once per run, to stderr: --json keeps stdout"""
+    if text not in _said:
+        _said.add(text)
+        print('warning: ampero2-stage: ' + text, file=sys.stderr, flush=True)
+
+
 class Selache:
+    name = 'selache'
+
     def __init__(self):
         self.root = os.environ.get('SELACHE', '')
         self.bin = os.environ.get('SELACHE_BIN') or os.path.join(self.root, 'target', 'release')
         if not self.root or not shutil.which('selcc', path=self.bin):
-            raise ValueError('this pedal needs the selache compiler: clone https://github.com/js216/selache, run `cargo build --release` '
-                             'there and set SELACHE to the folder')
+            raise ValueError('selache was not found: clone https://github.com/js216/selache, run `cargo build --release` there and set '
+                             'SELACHE to the folder')
 
     def run(self, cwd, tool, *args, check=True):
         # calls instead of inlined copies: a slot is small. An earlier setting by the person wins
         env = dict(os.environ, SELCC_NO=os.environ.get('SELCC_NO', 'inline_calls'))
-        r = subprocess.run([shutil.which(tool, path=self.bin), *args], cwd=cwd, capture_output=True, text=True, env=env)
-        if r.returncode and check:
-            raise ValueError('%s failed:\n%s' % (tool, (r.stdout + r.stderr)[-3000:]))
-        return r
+        return _run(cwd, [shutil.which(tool, path=self.bin), *args], check, env)
 
     def compile(self, cwd, source, out, *flags):
         self.run(cwd, 'selcc', '-proc', CPU, '-char-size-8', *flags, '-I', os.path.join(self.root, 'libsel', 'include'), '-c', '-o', out, source)
         return out
+
+    def link(self, cwd, objects, base):
+        with open(os.path.join(cwd, 'slot.ldf'), 'w') as f:
+            f.write(LINKER % (CPU, base, base + WINDOW - 1))
+        self.run(cwd, 'seld', '-proc', CPU, '-T', 'slot.ldf', '-o', 'slot.dxe', *objects)
+
+    def entries(self, cwd, symbols):
+        return {n: symbols[n] for n in ENTRIES}
+
+    def library(self, cwd, objects):
+        return _runtime(self, cwd, objects)
+
+
+def find_cces():
+    """the folder of cc21k, or None: $CCES, then the usual places (the newest version), then the PATH"""
+    def version(path):
+        return [int(n) for n in re.findall(r'\d+', os.path.basename(path))]
+    asked = os.environ.get('CCES')
+    places = [asked] if asked else sorted(glob.glob(r'C:\analog\cces\*') + glob.glob('/opt/analog/cces/*'), key=version, reverse=True)
+    for folder in places:
+        if shutil.which('cc21k', path=folder):
+            return folder
+    found = None if asked else shutil.which('cc21k')
+    return os.path.dirname(found) if found else None
+
+
+class Cces:
+    name = 'CCES'
+
+    def __init__(self):
+        self.root = find_cces()
+        if not self.root:
+            asked = os.environ.get('CCES')
+            raise ValueError('CCES was not found' + (' in CCES=%s' % asked if asked else ''))
+
+    def run(self, cwd, tool, *args):
+        path = shutil.which(tool, path=self.root)
+        if not path:
+            raise ToolFailed('%s has no %s' % (self.root, tool))
+        return _run(cwd, [path, *args])
+
+    def compile(self, cwd, source, out, *flags):
+        # the definitions go in a file: some hold commas
+        defines = [f[2:] for f in flags if f.startswith('-DVFX_')]
+        wrapper = os.path.join(cwd, out[:-4] + '_in.c')
+        with open(wrapper, 'w', encoding='utf-8') as f:
+            f.write(''.join('#define %s %s\n' % tuple(d.split('=', 1)) for d in defines)
+                    + '#include "%s"\n' % os.path.abspath(source).replace('\\', '/'))
+        self.run(cwd, 'cc21k', *self.common(), '-Os', '-c99', *[f for f in flags if not f.startswith('-DVFX_')],
+                 '-I', os.path.dirname(os.path.abspath(source)), '-c', wrapper, '-o', out)
+        return out
+
+    def common(self):
+        return ['-proc', CCES_CPU, '-si-revision', 'any', '-char-size-8']
+
+    def link(self, cwd, objects, base):
+        with open(os.path.join(cwd, 'slot.ldf'), 'w') as f:
+            f.write(CCES_LINKER % (CCES_CPU, base, base + WINDOW - 1))
+        self.run(cwd, 'cc21k', *self.common(), *objects, '-T', 'slot.ldf', '-o', 'slot.dxe')
+
+    def entries(self, cwd, symbols):
+        text = self.run(cwd, 'elfsyms', 'slot.dxe').stdout
+        found = {n: re.search(r'(?m)^\s*%s\.\s*=\s*(0x[0-9A-Fa-f]+);' % n, text) for n in ENTRIES}
+        if not all(found.values()):
+            raise ToolFailed('elfsyms does not list %s' % ', '.join(n for n, m in found.items() if not m))
+        return {n: int(m.group(1), 16) for n, m in found.items()}
+
+    def library(self, cwd, objects):
+        return []                               # its linker takes them from its own libraries
+
+
+def compilers():
+    """the ones to try, in order; what is missing is said"""
+    wanted = os.environ.get('AMPERO2_COMPILER', '').lower()
+    if wanted not in ('', 'cces', 'selache'):
+        raise ValueError('AMPERO2_COMPILER is "cces" or "selache", not "%s"' % wanted)
+    if wanted:
+        return [Cces() if wanted == 'cces' else Selache()]
+    out, missing = [], []
+    for kind in (Cces, Selache):
+        try:
+            out.append(kind())
+        except ValueError as e:
+            missing.append(str(e))
+    if not out:
+        raise ValueError('this pedal needs a SHARC+ compiler. ' + '. '.join(missing))
+    if not isinstance(out[0], Cces):
+        _warn(missing[0] + ': compiling with selache, whose code is larger')
+    return out
 
 
 def _word(b):                                   # short-word address of a byte address
     return 0x800000 + (b - 0x80A00000) // 2
 
 
-def _link(sel, work, objects, base):
+def _link(tool, work, objects, base):
     """-> (the image as it sits in memory, [code ranges in bytes], {entry: short-word address})"""
-    with open(os.path.join(work, 'slot.ldf'), 'w') as f:
-        f.write(LINKER % (CPU, base, base + WINDOW - 1))
-    sel.run(work, 'seld', '-proc', CPU, '-T', 'slot.ldf', '-o', 'slot.dxe', *objects)
+    tool.link(work, objects, base)
     with open(os.path.join(work, 'slot.dxe'), 'rb') as f:
         e = f.read()
     shoff, = struct.unpack_from('<I', e, 32)
@@ -93,7 +224,7 @@ def _link(sel, work, objects, base):
         if not (s[2] & 2 and s[5]):
             continue
         at, data = s[3], e[s[4]:s[4] + s[5]] if s[1] == 1 else bytes(s[5])
-        if s[2] & 4:                            # code: short-word addresses, 16-bit parcels high byte first in the file
+        if text(shstr, s[0]) == 'code':         # code: short-word addresses, 16-bit parcels high byte first in the file
             at = 0x80A00000 + (at - 0x800000) * 2
             data = b''.join(data[i:i + 2][::-1] for i in range(0, len(data), 2))
             code.append((at - base, at - base + len(data)))
@@ -103,7 +234,7 @@ def _link(sel, work, objects, base):
         image.extend(bytes(max(0, end - len(image))))
         image[at - base:end] = data
     image.extend(bytes(-len(image) % 4))
-    return bytes(image), code, {n: syms[n] for n in ENTRIES}
+    return bytes(image), code, tool.entries(work, syms)
 
 
 def _relocations(a, b, code):
@@ -281,18 +412,40 @@ def estimate_cost(sel, job, objects):
     return max(1, int(percent + 0.999))
 
 
-def record(job):
-    sel, m = Selache(), job.manifest
-    objects = _objects(sel, job)
-    extra = _runtime(sel, job.outdir, objects)
-    if 'cost' not in m:
-        m['cost'] = estimate_cost(sel, job, objects)
-    image, code, entries = _link(sel, job.outdir, objects + extra, LINK_AT)
-    other, _, _ = _link(sel, job.outdir, objects + extra, LINK_AT + STEP)
+def _compiled(tool, job):
+    """-> (image, relocations, {entry: short-word address})"""
+    objects = _objects(tool, job)
+    objects += tool.library(job.outdir, objects)
+    image, code, entries = _link(tool, job.outdir, objects, LINK_AT)
+    other, _, _ = _link(tool, job.outdir, objects, LINK_AT + STEP)
     relocations = _relocations(image, other, code)
     check = LINK_AT + 9 * WINDOW                # a third address: the relocations must give exactly what the linker gives
-    if relocate(image, relocations, check) != _link(sel, job.outdir, objects + extra, check)[0]:
+    if relocate(image, relocations, check) != _link(tool, job.outdir, objects, check)[0]:
         raise ValueError('the relocated image differs from the linked one')
+    return image, relocations, entries
+
+
+def _cost(job):
+    """measured with selache's simulator, on selache's code whichever compiler made the record: CCES's is faster, so it errs on the safe side"""
+    try:
+        sel = Selache()
+    except ValueError:
+        raise ValueError('"cost": "auto" is measured with selache, which was not found: give the cost in the manifest, 1 to 100 (% of a DSP core)')
+    return estimate_cost(sel, job, _objects(sel, job))
+
+
+def record(job):
+    m, tools = job.manifest, compilers()
+    for n, tool in enumerate(tools):
+        try:
+            image, relocations, entries = _compiled(tool, job)
+            break
+        except ToolFailed as e:
+            if n + 1 == len(tools):
+                raise
+            _warn('%s failed, compiling with %s instead: %s' % (tool.name, tools[n + 1].name, ' '.join(str(e).split())[:400]))
+    if 'cost' not in m:
+        m['cost'] = _cost(job)
     for i, p in enumerate(m['params']):         # no gaps in the positions: what the screen and command 0x1001 show
         p['idx'] = i
     head = struct.pack('<8I', int(m['id'], 16), BLOCKS.index(m['block']), LINK_AT,

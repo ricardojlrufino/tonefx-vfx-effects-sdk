@@ -7,7 +7,7 @@ Ampero II Stomp: those are other firmwares.
 | | |
 |---|---|
 | Processor, audio | ADSP-21573, two SHARC+ cores running the same record; 44.1 kHz, blocks of 32 stereo frames |
-| Compiler | [selache](https://github.com/js216/selache), not zig (below) |
+| Compiler | CCES if it is installed, otherwise [selache](https://github.com/js216/selache); not zig (below) |
 | Knobs | 12; the effect needs at least one |
 | Size | 8704 bytes, one effect per slot, 30 slots |
 | Memory | one heap, about 700000 bytes per effect, state and buffer together. The slots are not reserved memory: a heavy chain can refuse the effect, and the sound then passes unchanged |
@@ -25,15 +25,27 @@ identifier, so the effect may move to another slot. A preset whose effect is mis
 
 ## Compiler
 
+Either of two compilers makes the same form of `.vfx`. Nothing has to be chosen:
+
+1. **CCES** (CrossCore Embedded Studio, Analog Devices, commercial) is used when it is found: in `$CCES`, in `C:\analog\cces\*`
+   or `/opt/analog/cces/*` (the newest version), or in the `PATH`. Its code is smaller, so larger effects fit.
+2. **selache** (open) is used otherwise, and a warning says that CCES was not found. It is also used, with a warning, when CCES fails,
+   for instance with an expired licence.
+
+`vfx-sdk doctor` shows which were found. `AMPERO2_COMPILER=cces` or `selache` takes only that one.
+
 ```sh
 git clone https://github.com/js216/selache && cd selache && cargo build --release
 export SELACHE=$PWD          # SELACHE_BIN if the programs are elsewhere
 ```
 
-Checked with commit `b5766fe`. selache is GPL-3.0 and runs as a separate program; its run-time library, which may be linked into the
+selache was checked with commit `b5766fe`. It is GPL-3.0 and runs as a separate program; its run-time library, which may be linked into the
 effect, is MIT. `vfx-sdk` still uses zig for the conformance check.
 
-Code is large: of the SDK's templates, `ringmod` does not fit (11968 bytes) and `amp` has no block. Sharing functions and avoiding tables helps.
+**CCES was not tried here.** The calls follow the packer that made the effects already heard on the pedal (CCES 3.1.0, in the firmware
+repository), and the tests run them against a stand-in. Compare the sound of a first CCES build with the selache one.
+
+With selache, of the SDK's templates, `ringmod` does not fit (11968 bytes). `amp` has no block. Sharing functions and avoiding tables helps.
 
 ## Limits to know
 
@@ -41,7 +53,7 @@ Code is large: of the SDK's templates, `ringmod` does not fit (11968 bytes) and 
 - **Tempo sync:** up to two knobs in ms or Hz, each with a switch of its own. With the switch on, the knob shows a note, 1/1 to 1/16. The
   adapter halves a time that passes the knob's range.
 - **Cost:** `"cost": "auto"` counts instructions in selache's simulator and converts them with the pedal's own meter (27.2 % for a module
-  measured at 52825 cycles a block). It is an estimate, never checked on the pedal. Large effects cannot be measured: give the cost in the manifest.
+  measured at 52825 cycles a block). It is an estimate, never checked on the pedal. Large effects cannot be measured: give the cost in the manifest. It is always measured with selache, whose code is slower than CCES's; with CCES alone, the manifest must give the cost.
 - No `dry`, no `double`, no background work.
 
 ## What was checked
