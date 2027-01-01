@@ -55,7 +55,7 @@ def built(tmp_path, template, **fields):
     work = workspace.Workspace.find(str(tmp_path))
     folder = workspace.new(work, 'a2-' + template, template)
     path = Path(folder) / 'manifest.json'
-    path.write_text(json.dumps(dict(json.loads(path.read_text()), targets={TARGET: fields})))
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), id='0x7F02A001', targets={TARGET: fields})))
     return builds.build(folder, work.dist, [TARGET])
 
 
