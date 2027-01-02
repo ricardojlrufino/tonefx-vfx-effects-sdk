@@ -214,3 +214,133 @@ def test_a_compiler_can_be_demanded(monkeypatch):
     monkeypatch.setenv('AMPERO2_COMPILER', 'gcc')
     with pytest.raises(ValueError, match='AMPERO2_COMPILER'):
         pack.compilers()
+
+
+# ---------------------------------------------------------------- the Dubshift service, without calling it
+
+dubshift = emulate._load(TARGET, 'dubshift')
+SFX = Path(__file__).parent / 'data' / 'ampero2_gain.stomp.sfx'        # what the service returned for the template `gain`
+
+
+class Service:
+    """stands in for https://dubshift.dev; `sent` holds the sources"""
+
+    def __init__(self, blob):
+        self.blob, self.sent, self.asked = blob, [], 0
+
+    def __call__(self, request, timeout):
+        import hashlib, io
+        assert request.full_url.startswith(dubshift.SERVICE) and request.get_header('User-agent') == 'vfx-sdk'
+        if request.data:
+            self.sent.append(request.data.decode())
+            return self.answer(202, dict(id='abc', status='queued'))
+        if request.full_url.endswith('.sfx'):
+            return self.answer(200, self.blob)
+        self.asked += 1
+        mine = dict(ok=True, sha256=hashlib.sha256(self.blob).hexdigest())
+        return self.answer(200, dict(id='abc', status='done', report=dict(targets=dict(stomp=mine))))
+
+    @staticmethod
+    def answer(status, body):
+        import io
+        out = io.BytesIO(body if isinstance(body, bytes) else json.dumps(body).encode())
+        out.status = status
+        return out
+
+
+@pytest.fixture
+def service(monkeypatch):
+    out = Service(SFX.read_bytes())
+    monkeypatch.setattr('urllib.request.urlopen', out)
+    monkeypatch.setattr('time.sleep', lambda s: None)
+    return out
+
+
+@pytest.fixture
+def no_compiler(monkeypatch):
+    for name in ('CCES', 'SELACHE', 'SELACHE_BIN'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr('shutil.which', lambda name, *a, _which=__import__('shutil').which, **k: None if name == 'cc21k' else _which(name, *a, **k))
+    monkeypatch.setattr('glob.glob', lambda *a, **k: [])
+
+
+def test_without_compilers_the_service_builds(tmp_path, service, no_compiler, capfd):
+    out = built(tmp_path, 'gain')
+    assert out['targets'][0]['ok'], out
+    assert 'dubshift.dev' in capfd.readouterr().err                     # said before anything is sent
+    source, = service.sent
+    assert str(tmp_path) not in source and 'Gain' not in source         # no path, no name
+    use_spec()
+    import vfxfile
+    manifest, raw = builds.container(out['file'], TARGET)
+    record = vfxfile.parse_container(raw)['record']
+    _, _, at, size, count, *entries = struct.unpack_from('<8I', record)
+    assert at == pack.LINK_AT and all(0 <= e < size // 2 for e in entries) and len(set(entries)) == 3
+    assert record[(32 + size + 2 * count + 3) & ~3:] == pack.describe(manifest) and 1 <= manifest['cost'] <= 100
+
+
+@pytest.mark.parametrize('name', ['SELACHE', 'CCES'])
+def test_a_compiler_asked_for_and_missing_sends_nothing(tmp_path, service, no_compiler, monkeypatch, name):
+    monkeypatch.setenv(name, str(tmp_path / 'nothing'))
+    assert not built(tmp_path, 'gain')['targets'][0]['ok'] and not service.sent
+
+
+@stands
+def test_cces_that_fails_sends_nothing(tmp_path, service, monkeypatch):
+    stand_in(monkeypatch, tmp_path, '#!/bin/sh\nexit 1\n')
+    monkeypatch.delenv('SELACHE', raising=False)
+    assert not built(tmp_path, 'gain')['targets'][0]['ok'] and not service.sent
+
+
+def test_a_refusal_says_why(tmp_path, service, no_compiler, monkeypatch):
+    bad = dict(id='abc', status='done', report=dict(targets=dict(stomp=dict(ok=False, why='test failed')), steps=[dict(step='test', ok=False, log='not finite')]))
+    monkeypatch.setattr('urllib.request.urlopen', lambda r, timeout: service.answer(200, bad))
+    message = built(tmp_path, 'gain')['targets'][0]['message']
+    assert 'test failed' in message and 'not finite' in message
+
+
+def test_damaged_modules_are_refused():
+    blob = SFX.read_bytes()
+    assert dubshift.read_sfx(blob)['params'] == 4                       # the knob, and the three the SDK adds
+    for bad in (blob[:-1], blob[:200] + bytes([blob[200] ^ 1]) + blob[201:], b'PNG' + blob[3:]):
+        with pytest.raises(ValueError):
+            dubshift.read_sfx(bad)
+
+
+def test_a_module_without_the_known_guard_is_refused():
+    """service_adapter.c clears the last word of the data after each call: it must be what the code of the module uses"""
+    class Job:
+        manifest = dict(params=[dict(name='Level', min=-24, max=12, default=-6, idx=0)])
+        descriptor = dict(params=[dict(name='Level', default=-6, max=12)])
+        memory = dict(buffer_bytes=0)
+    module = dubshift.read_sfx(SFX.read_bytes())
+    dubshift.link(pack, module, Job)
+    for data in (module['data'] + bytes(4), module['data'][:-4] + b'\1\0\0\0'):
+        with pytest.raises(ValueError, match='changed'):
+            dubshift.link(pack, dict(module, data=data), Job)
+
+
+def test_adapter_is_the_one_of_its_source():
+    assert dubshift._adapter()['source'] == dubshift.source_sum()       # else: python src/targets/ampero2-stage/dubshift.py
+
+
+@compiler
+def test_adapter_compiles_to_the_same():
+    assert dubshift.compiled_adapter(pack) == dubshift._adapter()
+
+
+@pytest.mark.parametrize('before, after', [
+    ('x = a * b / c ;', 'x = VFX_DIV ( a * b , c ) ;'),
+    ('x = a - b / c / d ;', 'x = a - VFX_DIV ( VFX_DIV ( b , c ) , d ) ;'),
+    ('x = 2.5f - b / s -> y [ i / 2 ] ;', 'x = 2.5f - VFX_DIV ( b , s -> y [ VFX_DIV ( i , 2 ) ] ) ;'),
+    ('return - ( float ) a / f ( b ) ;', 'return VFX_DIV ( - ( float ) a , f ( b ) ) ;'),
+    ('x = 1.0f / 3.0f ;', 'x = 1.0f / 3.0f ;'),
+    ('s -> a [ i ] /= b + c ;', 's -> a [ i ] = VFX_DIV ( s -> a [ i ] , ( b + c ) ) ;'),
+])
+def test_divisions(before, after):
+    assert ' '.join(dubshift.divisions(before.split())) == after
+
+
+def test_a_divide_with_a_side_effect_is_refused():
+    with pytest.raises(ValueError, match='/='):
+        dubshift.divisions('* p ++ /= b ;'.split())

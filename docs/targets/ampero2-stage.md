@@ -7,7 +7,7 @@ Ampero II Stomp: those are other firmwares.
 | | |
 |---|---|
 | Processor, audio | ADSP-21573, two SHARC+ cores running the same record; 44.1 kHz, blocks of 32 stereo frames |
-| Compiler | CCES if it is installed, otherwise [selache](https://github.com/js216/selache); not zig (below) |
+| Compiler | CCES if it is installed, otherwise [selache](https://github.com/js216/selache), otherwise the web service of the Dubshift SDK; not zig (below) |
 | Knobs | 12; the effect needs at least one |
 | Size | 8704 bytes, one effect per slot, 30 slots |
 | Memory | one heap, about 700000 bytes per effect, state and buffer together. The slots are not reserved memory: a heavy chain can refuse the effect, and the sound then passes unchanged |
@@ -25,14 +25,15 @@ identifier, so the effect may move to another slot. A preset whose effect is mis
 
 ## Compiler
 
-Either of two compilers makes the same form of `.vfx`. Nothing has to be chosen:
+Any of three ways makes the same form of `.vfx`. Nothing has to be chosen:
 
 1. **CCES** (CrossCore Embedded Studio, Analog Devices, commercial) is used when it is found: in `$CCES`, in `C:\analog\cces\*`
    or `/opt/analog/cces/*` (the newest version), or in the `PATH`. Its code is smaller, so larger effects fit.
 2. **selache** (open) is used otherwise, and a warning says that CCES was not found. It is also used, with a warning, when CCES fails,
    for instance with an expired licence.
+3. **The Dubshift service** builds the effect when neither is installed. **It sends the source of the effect to dubshift.dev** (below).
 
-`vfx-sdk doctor` shows which were found. `AMPERO2_COMPILER=cces` or `selache` takes only that one.
+`vfx-sdk doctor` shows which were found. `AMPERO2_COMPILER=cces`, `selache` or `dubshift` takes only that one.
 
 ```sh
 git clone https://github.com/js216/selache && cd selache && cargo build --release
@@ -44,6 +45,26 @@ effect, is MIT. `vfx-sdk` still uses zig for the conformance check.
 
 **CCES was not tried here.** The calls follow the packer that made the effects already heard on the pedal (CCES 3.1.0, in the firmware
 repository), and the tests run them against a stand-in. Compare the sound of a first CCES build with the selache one.
+
+### Without a compiler: the Dubshift service
+
+The [Dubshift SDK](https://github.com/dubshift-firmware/dubshift-sdk) has a free web service, without login, that compiles effects for the Ampero II
+Stomp, whose DSP is the one of the Stage. `vfx-sdk build` turns the effect into one of its modules, sends it, and links what returns with an
+adapter that is already compiled (`service_adapter.json`). The effect needs no change.
+
+- **Privacy:** the whole source, without comments, goes to `https://dubshift.dev/api/fxbuild`, which keeps it for 90 days. Nothing else is sent.
+  A warning says so before. It is never sent when `$SELACHE` or `$CCES` is set, or when an installed compiler fails: set
+  `AMPERO2_COMPILER=selache` to be sure.
+- A build takes one or two minutes, up to seven when several wait, and needs the service to be up. It belongs to other people, who made it for their own firmware.
+- The service tests the effect with every knob anywhere in its range and loud input, and refuses one that gives a value that is not finite.
+- A call that takes more than about 3/4 of a block is cut short: the sound then passes unchanged for 46 ms and the effect goes on. The DSP is
+  not blocked.
+- State up to 16064 bytes. The buffer is tested with up to 256 KB; the effect still gets what the pedal grants.
+- No global variable that changes, no compiler attribute, no assembly, and no library function but `memcpy`, `memmove` and `memset`.
+- The cost is the service's own figure plus an allowance for the adapter, so `"cost": "auto"` needs no selache.
+- Its float division may differ in the last bit from this computer's, so the output is not always identical: see below.
+- A sample that is not finite enters the effect as 0.
+- The form of its files was read from what it returns. A change there may stop this way; what is not recognised is refused.
 
 With selache, of the SDK's templates, `ringmod` does not fit (11968 bytes). `amp` has no block. Sharing functions and avoiding tables helps.
 
@@ -66,5 +87,11 @@ tests of the firmware repository were run on ten templates and a tempo-synced ef
 - **Screen**, in a screen emulator: effect picked in each of the eight blocks, knobs turned, preset saved, power cycle, effect removed and installed in another slot.
 - **Audio**, the firmware's own loader and module factory in a patched open-sharc-sim, on both cores: output identical to this
   computer, sample for sample; factory effects unchanged.
+
+**Builds of the Dubshift service** had the audio test only, and five were installed in the screen emulator. All templates but `amp` and `ringmod`
+build. Identical to this computer on both cores: gain, boost, blank, delay, gate, tremolo, and the tempo-synced effect. The others differ
+by what one wrong bit in each division gives here too: drive and wah 1e-7, eq 1.4e-4, reverb 2.8e-3 (on a loud ramp). These runs had the
+cycle counter stopped: the simulator has no data cache, and with the counter on, the delay passed the 3/4 deadline in every block. **Whether a
+pedal stays below it is not known**; if not, the effect is mostly not heard. CCES and selache have no such deadline.
 
 **Not checked:** a real pedal, USB and SPI timing, the real load, noise when an effect is changed, the manufacturer's editor with a VFX effect in the preset.

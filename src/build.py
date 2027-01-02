@@ -42,6 +42,8 @@ def compilers():
             out.append((kind.name, True, 'ampero2-stage: ' + kind().root))
         except ValueError as e:
             out.append((kind.name, False, 'ampero2-stage (%s): %s' % (use, e)))
+    if not any(found for _, found, _ in out):
+        out.append(('Dubshift service', True, 'ampero2-stage: used without CCES and selache; it SENDS the source to dubshift.dev'))
     return out
 
 

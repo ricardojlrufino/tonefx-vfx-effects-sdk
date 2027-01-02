@@ -14,9 +14,12 @@ Two compilers serve, and the record has the same form from either:
     CCES      CrossCore Embedded Studio, Analog Devices' own (commercial): smaller code. Used when it is installed: $CCES, the usual folders or the PATH
     selache   https://github.com/js216/selache (GPL-3.0; its run-time library is MIT), a checkout in $SELACHE built with `cargo build --release`
 CCES is never needed: without it, or when it fails (an expired licence), a warning is printed and selache compiles.
-$AMPERO2_COMPILER, "cces" or "selache", takes only that one.
+With neither installed, the effect is built by the web service of the Dubshift SDK (dubshift.py): a warning says that the source is sent.
+A compiler that is there and fails never leads to the service.
+$AMPERO2_COMPILER, "cces", "selache" or "dubshift", takes only that one.
 """
 import glob
+import importlib.util
 import os
 import re
 import shutil
@@ -179,13 +182,41 @@ class Cces:
         return []                               # its linker takes them from its own libraries
 
 
+class Dubshift:
+    """no compiler here: the web service of the Dubshift SDK"""
+    name = 'the Dubshift service'
+
+    def __init__(self):
+        spec = importlib.util.spec_from_file_location('vfx_ampero2_dubshift', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dubshift.py'))
+        self.service = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.service)
+        self.cycles = None
+
+    def build(self, job):
+        source = self.service.translate(job)
+        with open(os.path.join(job.outdir, 'dubshift.c'), 'w', encoding='utf-8') as f:
+            f.write(source)
+        _warn('the source of the effect is sent to https://dubshift.dev, which keeps it for 90 days (AMPERO2_COMPILER=selache or cces never '
+              'sends it). A build takes a minute or two')
+        module = self.service.read_sfx(self.service.submit(source))
+        self.cycles = module['cost'] + self.service.ADAPTER_CYCLES
+        return self.service.link(_Here, module, job)
+
+    def cost(self):
+        percent = self.cycles / CYCLES_PER_PERCENT
+        if percent > 100:
+            raise ValueError('about %d %% of a DSP core: too heavy for this pedal' % percent)
+        return max(1, int(percent + 0.999))
+
+
 def compilers():
     """the ones to try, in order; what is missing is said"""
     wanted = os.environ.get('AMPERO2_COMPILER', '').lower()
-    if wanted not in ('', 'cces', 'selache'):
-        raise ValueError('AMPERO2_COMPILER is "cces" or "selache", not "%s"' % wanted)
+    kinds = {'cces': Cces, 'selache': Selache, 'dubshift': Dubshift}
+    if wanted and wanted not in kinds:
+        raise ValueError('AMPERO2_COMPILER is "cces", "selache" or "dubshift", not "%s"' % wanted)
     if wanted:
-        return [Cces() if wanted == 'cces' else Selache()]
+        return [kinds[wanted]()]
     out, missing = [], []
     for kind in (Cces, Selache):
         try:
@@ -193,10 +224,22 @@ def compilers():
         except ValueError as e:
             missing.append(str(e))
     if not out:
-        raise ValueError('this pedal needs a SHARC+ compiler. ' + '. '.join(missing))
+        if os.environ.get('SELACHE') or os.environ.get('CCES'):         # asked for a compiler of this computer: nothing is sent
+            raise ValueError('this pedal needs a SHARC+ compiler. ' + '. '.join(missing))
+        _warn('CCES and selache were not found: building with the Dubshift service')
+        return [Dubshift()]
     if not isinstance(out[0], Cces):
         _warn(missing[0] + ': compiling with selache, whose code is larger')
     return out
+
+
+class _Here:
+    """what dubshift.py needs of this file, which is loaded by path and is not in sys.modules"""
+    LINK_AT, WINDOW, ENTRIES = LINK_AT, WINDOW, ENTRIES
+
+    @staticmethod
+    def _word(b):
+        return _word(b)
 
 
 def _word(b):                                   # short-word address of a byte address
@@ -414,13 +457,17 @@ def estimate_cost(sel, job, objects):
 
 def _compiled(tool, job):
     """-> (image, relocations, {entry: short-word address})"""
-    objects = _objects(tool, job)
-    objects += tool.library(job.outdir, objects)
-    image, code, entries = _link(tool, job.outdir, objects, LINK_AT)
-    other, _, _ = _link(tool, job.outdir, objects, LINK_AT + STEP)
+    return tool.build(job) if isinstance(tool, Dubshift) else linked(tool, job.outdir, _objects(tool, job))
+
+
+def linked(tool, work, objects):
+    """the same, from objects"""
+    objects += tool.library(work, objects)
+    image, code, entries = _link(tool, work, objects, LINK_AT)
+    other, _, _ = _link(tool, work, objects, LINK_AT + STEP)
     relocations = _relocations(image, other, code)
     check = LINK_AT + 9 * WINDOW                # a third address: the relocations must give exactly what the linker gives
-    if relocate(image, relocations, check) != _link(tool, job.outdir, objects, check)[0]:
+    if relocate(image, relocations, check) != _link(tool, work, objects, check)[0]:
         raise ValueError('the relocated image differs from the linked one')
     return image, relocations, entries
 
@@ -445,7 +492,7 @@ def record(job):
                 raise
             _warn('%s failed, compiling with %s instead: %s' % (tool.name, tools[n + 1].name, ' '.join(str(e).split())[:400]))
     if 'cost' not in m:
-        m['cost'] = _cost(job)
+        m['cost'] = tool.cost() if isinstance(tool, Dubshift) else _cost(job)
     for i, p in enumerate(m['params']):         # no gaps in the positions: what the screen and command 0x1001 show
         p['idx'] = i
     head = struct.pack('<8I', int(m['id'], 16), BLOCKS.index(m['block']), LINK_AT,
