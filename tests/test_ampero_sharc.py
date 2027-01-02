@@ -8,7 +8,7 @@ import sys
 import pytest
 from tonefx_vfx import build as builds, cli, test as emulate, use_spec, workspace
 
-TARGET = 'ampero2-stage'
+TARGET = 'ampero-sharc'
 pack = emulate._load(TARGET, 'pack')
 # a stand-in for CCES, over selache: it checks the calls, the definitions, the linker file and the symbol list, not the real compiler
 CC21K = r'''#!%s
@@ -346,7 +346,7 @@ def test_only_the_creation_loses_its_deadline():
 
 
 def test_adapter_is_the_one_of_its_source():
-    assert dubshift._adapter()['source'] == dubshift.source_sum()       # else: python src/targets/ampero2-stage/dubshift.py
+    assert dubshift._adapter()['source'] == dubshift.source_sum()       # else: python src/targets/ampero-sharc/dubshift.py
 
 
 @compiler

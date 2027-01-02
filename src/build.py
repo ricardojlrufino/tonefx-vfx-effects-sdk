@@ -33,17 +33,17 @@ def targets():
 
 def compilers():
     """[(name, found, detail)] of the compilers that only some targets use"""
-    spec = importlib.util.spec_from_file_location('vfx_ampero2_pack', os.path.join(TARGETS, 'ampero2-stage', 'pack.py'))
+    spec = importlib.util.spec_from_file_location('vfx_ampero2_pack', os.path.join(TARGETS, 'ampero-sharc', 'pack.py'))
     pack = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pack)
     out = []
     for kind, use in ((pack.Cces, 'optional, smaller code'), (pack.Selache, 'without CCES, and to measure the cost')):
         try:
-            out.append((kind.name, True, 'ampero2-stage: ' + kind().root))
+            out.append((kind.name, True, 'ampero-sharc: ' + kind().root))
         except ValueError as e:
-            out.append((kind.name, False, 'ampero2-stage (%s): %s' % (use, e)))
+            out.append((kind.name, False, 'ampero-sharc (%s): %s' % (use, e)))
     if not any(found for _, found, _ in out):
-        out.append(('Dubshift service', True, 'ampero2-stage: used without CCES and selache; it SENDS the source to dubshift.dev'))
+        out.append(('Dubshift service', True, 'ampero-sharc: used without CCES and selache; it SENDS the source to dubshift.dev'))
     return out
 
 

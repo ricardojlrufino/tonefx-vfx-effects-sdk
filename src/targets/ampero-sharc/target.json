@@ -1,6 +1,6 @@
 {
   "spec": "0.2",
-  "id": "ampero2-stage",
+  "id": "ampero-sharc",
   "abi": 1,
   "cpu": {
     "compiler": "selache",
@@ -85,13 +85,27 @@
     "max_bytes": 8704
   },
   "midi": {
-    "port": "Ampero II Stage",
+    "port": "Ampero II",
     "open_command": null
   },
   "firmware": [
     {
       "model": "Ampero II Stage",
-      "version": "V1.7.0 with UI-QUAD-v29-SLOT-v2-VFX",
+      "version": "V1.7.0 with UI-QUAD-v29-SLOT-v2-VFX-SHARC",
+      "proof": {
+        "gate": "build",
+        "pre": "build",
+        "wah": "build",
+        "drive": "build",
+        "eq": "build",
+        "mod": "build",
+        "delay": "build",
+        "reverb": "build"
+      }
+    },
+    {
+      "model": "Ampero II Stomp",
+      "version": "V2.5.0 with the VFX patch",
       "proof": {
         "gate": "build",
         "pre": "build",

@@ -1,8 +1,11 @@
-# ampero2-stage: Hotone Ampero II Stage (V1.7.0 with the VFX patch)
+# ampero-sharc: Hotone Ampero II Stage (V1.7.0) and Ampero II Stomp (V2.5.0), with the VFX patch
 
-Experimental. **Nothing was run on a pedal.** The factory firmware cannot receive an effect: the pedal needs the custom firmware of
-[firmware-ampero2stage](https://github.com/leoguimaraes19/firmware-ampero2stage) with its `patch_vfx_spec.py`. Not the Ampero II or the
-Ampero II Stomp: those are other firmwares.
+Experimental. **Nothing was run on a pedal.** The factory firmwares cannot receive an effect. The Stage needs the custom firmware of
+[firmware-ampero2stage](https://github.com/leoguimaraes19/firmware-ampero2stage) with its `patch_vfx_spec.py`; the Stomp needs the port of that patch
+to V2.5.0, not published yet. Not the Ampero II: that is another firmware. One `.vfx` serves both pedals.
+
+This target was called `ampero2-stage`. A `.vfx` made with that name has to be built again, and the pedal needs the firmware
+`UI-QUAD-v29-SLOT-v2-VFX-SHARC`: the earlier ones accept only the former name.
 
 | | |
 |---|---|
@@ -112,5 +115,8 @@ The three compilers, in the simulator with its instruction and data caches on (1
 | reverb | 3512 | 6308 | 7332 | 56042 | 78796 | 73728 |
 
 The service's slowest block took 81000 cycles; its deadline is at 247000. A real pedal was not measured.
+
+**Ampero II Stomp:** the four effects gain, tremolo, delay and reverb only. Installed and listed in the screen emulator, kept in a preset after a
+power cycle, and identical to this computer on both simulated cores.
 
 **Not checked:** a real pedal, USB and SPI timing, the real load, noise when an effect is changed, the manufacturer's editor with a VFX effect in the preset.

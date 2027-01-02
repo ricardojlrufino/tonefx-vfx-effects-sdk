@@ -13,7 +13,7 @@ from . import SPEC_TOOLS, SdkError, __version__, build as builds, use_spec, work
 INSTALL = 'pip install "tonefx-vfx-sdk[%s]"'
 
 
-NO_RESTART = ('pocketmaster', 'gp50', 'ampero2-stage')         # firmwares without the optional command 0x1002
+NO_RESTART = ('pocketmaster', 'gp50', 'ampero-sharc')         # firmwares without the optional command 0x1002
 
 
 class Refused(SdkError):
@@ -411,7 +411,7 @@ def parser():
     p.add_argument('--list', action='store_true', help='what the slots hold')
     p.add_argument('--restart', action='store_true', help='restart the pedal (after the write, or alone): the new effect is listed')
     p.add_argument('--port', help="the MIDI port (default: the target's)")
-    p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster', 'gp50', 'ampero2-stage'))
+    p.add_argument('--target', default='gp150', choices=('gp150', 'pocketmaster', 'gp50', 'ampero-sharc'))
     p.add_argument('--yes', action='store_true', help='the person confirmed the write or the restart')
     p.add_argument('--overwrite', action='store_true', help='the person confirmed replacing what the slot holds')
     p = command('login', cmd_login, 'sign in with your marketplace account (in the browser)')

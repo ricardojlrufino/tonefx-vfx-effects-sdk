@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""The packer of the ampero2-stage target: record(job) -> the record of the effect, ABI 1, little-endian:
+"""The packer of the ampero-sharc target: record(job) -> the record of the effect, ABI 1, little-endian:
 
     u32 identifier, u32 block, u32 address the image was linked at, u32 image size, u32 relocations,
     u32 create, u32 destroy, u32 process (16-bit words from the start of the image)
@@ -90,7 +90,7 @@ def _warn(text):
     """once per run, to stderr: --json keeps stdout"""
     if text not in _said:
         _said.add(text)
-        print('warning: ampero2-stage: ' + text, file=sys.stderr, flush=True)
+        print('warning: ampero-sharc: ' + text, file=sys.stderr, flush=True)
 
 
 class Selache:
