@@ -30,6 +30,7 @@ SHOWN, MAXP = 12, 16
 MODEST, LARGEST = 0x30000, 0x40000      # buffer the service accepts: for both its pedals, for the Stomp
 MAX_SOURCE = 512 << 10                  # a limit of ours: the small effects a slot holds are far below it
 MAX_STATE = 16384 - 256 - 64
+DEADLINE = 0x3C6FE                      # cycles, as the service compiles it
 ADAPTER_CYCLES = 1200                   # per block, a generous estimate of service_adapter.c
 MARK = struct.pack('<2I', 0x41584656, 0x5AFE0000)
 
@@ -430,6 +431,20 @@ def read_sfx(d):
                 arena=arena, ext=ext, cost=cost, init=init, process=process, params=np)
 
 
+def patient_init(m):
+    """the code, without the deadline (service_adapter.c) in the function that creates the effect: clearing a large buffer takes longer than
+    that, and no block of audio waits for it. The deadline of the audio stays"""
+    code = bytearray(m['code'])
+    begin, end = (2 * (h << 16 | l) - m['code_at'] for h, l in (struct.unpack_from('<2H', code, m[k] + 2) for k in ('init', 'process')))
+    if not 0 <= begin < end <= min(m['init'], m['process']):        # both entries start by loading the address of their function
+        raise ValueError('the module does not start as expected: the service has changed')
+    moved = {2 * place + 2 for section, _, place in m['relocations'] if not section}
+    for at in range(begin, end - 3, 2):
+        if at not in moved and struct.unpack_from('<2H', code, at) == (DEADLINE >> 16, DEADLINE & 0xFFFF):
+            struct.pack_into('<2H', code, at, 0x7FFF, 0xFFFF)
+    return bytes(code)
+
+
 def _adapter():
     with open(os.path.join(HERE, 'service_adapter.json'), encoding='utf-8') as f:
         return json.load(f)
@@ -457,7 +472,7 @@ def link(pack, m, job):
     image, relocations = bytearray.fromhex(a['image']), list(a['relocations'])
     image += bytes(-len(image) % 8)
     code = len(image)
-    image += m['code'] + bytes(-len(m['code']) % 8)
+    image += patient_init(m) + bytes(-len(m['code']) % 8)
     data = len(image)
     image += m['data'] + bytes(-len(m['data']) % 4)
     if len(image) > pack.WINDOW:

@@ -320,6 +320,19 @@ def test_a_module_without_the_known_guard_is_refused():
             dubshift.link(pack, dict(module, data=data), Job)
 
 
+def test_only_the_creation_loses_its_deadline():
+    limit, never = struct.pack('<2H', dubshift.DEADLINE >> 16, dubshift.DEADLINE & 0xFFFF), struct.pack('<2H', 0x7FFF, 0xFFFF)
+
+    def load(at):                       # an entry: a 48-bit instruction with the address of its function
+        return struct.pack('<3H', 0x0F0C, at >> 17, at >> 1 & 0xFFFF)
+    at = 0x240300
+    code = b'\1\1' + limit + b'\1\1' + limit + load(at) + load(at + 6)
+    module = dict(code=code, code_at=at, init=12, process=18, relocations=[(0, 2, 6), (0, 2, 9)])
+    assert dubshift.patient_init(module) == code.replace(limit, never, 1)
+    with pytest.raises(ValueError, match='changed'):
+        dubshift.patient_init(dict(module, init=18, process=12))
+
+
 def test_adapter_is_the_one_of_its_source():
     assert dubshift._adapter()['source'] == dubshift.source_sum()       # else: python src/targets/ampero2-stage/dubshift.py
 

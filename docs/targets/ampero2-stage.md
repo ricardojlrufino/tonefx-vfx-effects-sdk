@@ -57,7 +57,7 @@ adapter that is already compiled (`service_adapter.json`). The effect needs no c
   `AMPERO2_COMPILER=selache` to be sure.
 - A build takes one or two minutes, up to seven when several wait, and needs the service to be up. It belongs to other people, who made it for their own firmware.
 - The service tests the effect with every knob anywhere in its range and loud input, and refuses one that gives a value that is not finite.
-- A call that takes more than about 3/4 of a block is cut short: the sound then passes unchanged for 46 ms and the effect goes on. The DSP is
+- A block that takes more than about 247000 cycles (3/4 of its time) is cut short: the sound then passes unchanged for 46 ms and the effect goes on. The DSP is
   not blocked.
 - State up to 16064 bytes. The buffer is tested with up to 256 KB; the effect still gets what the pedal grants.
 - No global variable that changes, no compiler attribute, no assembly, and no library function but `memcpy`, `memmove` and `memset`.
@@ -90,8 +90,22 @@ tests of the firmware repository were run on ten templates and a tempo-synced ef
 
 **Builds of the Dubshift service** had the audio test only, and five were installed in the screen emulator. All templates but `amp` and `ringmod`
 build. Identical to this computer on both cores: gain, boost, blank, delay, gate, tremolo, and the tempo-synced effect. The others differ
-by what one wrong bit in each division gives here too: drive and wah 1e-7, eq 1.4e-4, reverb 2.8e-3 (on a loud ramp). These runs had the
-cycle counter stopped: the simulator has no data cache, and with the counter on, the delay passed the 3/4 deadline in every block. **Whether a
-pedal stays below it is not known**; if not, the effect is mostly not heard. CCES and selache have no such deadline.
+by what one wrong bit in each division gives here too: drive and wah 1e-7, eq 3e-4, reverb 4e-3 (on a loud ramp).
+
+Against selache, in the simulator with its instruction and data caches on (128 Kbit each, DDR timing, one effect alone, core 1), in cycles per block:
+
+| Template | Bytes, service | Bytes, selache | Cycles, service | Cycles, selache |
+|---|---|---|---|---|
+| gain | 5176 | 3012 | 2669 | 2101 |
+| boost | 5948 | 3508 | 6396 | 4765 |
+| tremolo | 5804 | 3520 | 4847 | 10298 |
+| gate | 6620 | 3984 | 4324 | 5226 |
+| drive | 6320 | 3980 | 7784 | 11765 |
+| wah | 7664 | 5432 | 9854 | 10689 |
+| eq | 8064 | 6216 | 17193 | 11655 |
+| delay | 6748 | 4368 | 9342 | 10512 |
+| reverb | 7332 | 6308 | 73728 | 78796 |
+
+The slowest block took 81000 cycles; the service's deadline is at 247000. A real pedal was not measured.
 
 **Not checked:** a real pedal, USB and SPI timing, the real load, noise when an effect is changed, the manufacturer's editor with a VFX effect in the preset.
