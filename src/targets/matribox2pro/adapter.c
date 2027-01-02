@@ -4,6 +4,7 @@
  * pack.py compiles it next to the effect with:
  *   VFX_STATE_BYTES, VFX_BUFFER_BYTES   the state, and the buffer granted
  *   VFX_NPARAMS, VFX_KNOB_MAP           per knob of the effect, the knob word of the block, or -1 (held at its default)
+ *   VFX_RATE_HZ                         the sample rate, for the effect's VFX_RATE(); the same waveod gives in env->rate
  *   VFX_ID, VFX_MENU, VFX_NAME, VFX_CATEGORY, VFX_HAS_DRY, VFX_HAS_BG (the effect's background() is the block's poll())
  * and "params.h" (generated): the block's wvfx_param table.
  * waveod calls init and process with the knob words of the slot; the effect gets its own numbering.

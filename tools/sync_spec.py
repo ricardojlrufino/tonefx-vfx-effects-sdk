@@ -23,7 +23,7 @@ def main(source):
     commit = subprocess.run(['git', '-C', source, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout
     for folder in FOLDERS:
         shutil.rmtree(os.path.join(DEST, folder), ignore_errors=True)
-        shutil.copytree(os.path.join(source, folder), os.path.join(DEST, folder), ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(os.path.join(source, folder), os.path.join(DEST, folder), ignore=shutil.ignore_patterns('__pycache__', 'test_neutral.py'))    # that one is about the specification's own texts
     shutil.copy(os.path.join(source, 'LICENSE'), os.path.join(DEST, 'LICENSE'))
     with open(os.path.join(DEST, 'SPEC_VERSION'), 'w') as f:
         f.write(commit)

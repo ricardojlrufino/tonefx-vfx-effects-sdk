@@ -11,6 +11,8 @@ python3 tools/toolchain.py                              # venv with the compiler
 python tools/sync_spec.py ../vfx-guitar-plugin-spec     # refresh the pinned specification
 ```
 
+To publish a version, follow [RELEASING.md](RELEASING.md). What changed in each one is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Another pedal or firmware
 
 Is your pedal not in the list? VFX is open to any firmware that can load an effect. The
@@ -32,6 +34,7 @@ what you need to add it, by hand or with an AI agent:
 | Change in the SDK | What | When |
 |---|---|---|
 | `src/targets/<id>/` | `target.json`, the packer, and the adapter and runtime if the target has its own. `vfx-sdk build` finds the folder by itself | always |
+| `pack.py` | defines `VFX_RATE_HZ` (the rate of `target.json`) when it compiles the effect, if the pedal has one fixed rate | always |
 | `target.json`, `firmware[].proof` | the proof of each block, as it was obtained: `device` only for the blocks heard on the device | always |
 | `src/cli.py` | `<id>` in the `--target` choices of `install`; in `NO_RESTART` if the firmware lacks `0x1002` | always |
 | `docs/targets/<id>.md` and the pedal table in `README.md` | processor, rate, knobs, blocks, memory, limits, level and proof | always |
