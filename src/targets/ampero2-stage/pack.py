@@ -11,7 +11,7 @@ The two DSP cores run the same record, each from a window of its own, so the ima
 relocations.
 
 Two compilers serve, and the record has the same form from either:
-    CCES      CrossCore Embedded Studio, Analog Devices' own (commercial): smaller code. Used when it is installed: $CCES, the usual folders or the PATH
+    CCES      CrossCore Embedded Studio, Analog Devices' own (commercial): smaller and faster code. Used when it is installed: $CCES, the usual folders or the PATH
     selache   https://github.com/js216/selache (GPL-3.0; its run-time library is MIT), a checkout in $SELACHE built with `cargo build --release`
 CCES is never needed: without it, or when it fails (an expired licence), a warning is printed and selache compiles.
 With neither installed, the effect is built by the web service of the Dubshift SDK (dubshift.py): a warning says that the source is sent.
@@ -139,6 +139,8 @@ def find_cces():
 
 class Cces:
     name = 'CCES'
+    levels = ('-O', '-Os')                      # for speed; for size only when that does not fit
+    level = levels[0]
 
     def __init__(self):
         self.root = find_cces()
@@ -153,13 +155,13 @@ class Cces:
         return _run(cwd, [path, *args])
 
     def compile(self, cwd, source, out, *flags):
-        # the definitions go in a file: some hold commas
+        # the definitions go in a file: some hold commas. Without -no-fp-associative it reorders sums, and the output is not this computer's
         defines = [f[2:] for f in flags if f.startswith('-DVFX_')]
         wrapper = os.path.join(cwd, out[:-4] + '_in.c')
         with open(wrapper, 'w', encoding='utf-8') as f:
             f.write(''.join('#define %s %s\n' % tuple(d.split('=', 1)) for d in defines)
                     + '#include "%s"\n' % os.path.abspath(source).replace('\\', '/'))
-        self.run(cwd, 'cc21k', *self.common(), '-Os', '-c99', *[f for f in flags if not f.startswith('-DVFX_')],
+        self.run(cwd, 'cc21k', *self.common(), self.level, '-no-fp-associative', '-c99', *[f for f in flags if not f.startswith('-DVFX_')],
                  '-I', os.path.dirname(os.path.abspath(source)), '-c', wrapper, '-o', out)
         return out
 
@@ -457,7 +459,26 @@ def estimate_cost(sel, job, objects):
 
 def _compiled(tool, job):
     """-> (image, relocations, {entry: short-word address})"""
-    return tool.build(job) if isinstance(tool, Dubshift) else linked(tool, job.outdir, _objects(tool, job))
+    if isinstance(tool, Dubshift):
+        return tool.build(job)
+    if isinstance(tool, Cces):
+        tool.level = tool.levels[0]
+        try:
+            out = linked(tool, job.outdir, _objects(tool, job))
+            if _fits(job, *out):
+                return out
+        except (ToolFailed, ValueError):
+            pass                                # the other level says what is wrong
+        tool.level = tool.levels[1]
+    return linked(tool, job.outdir, _objects(tool, job))
+
+
+def _fits(job, image, relocations, entries):
+    import vfxfile
+    m = job.manifest
+    record = _record(dict(m, cost=m.get('cost', 1)), image, relocations, entries)
+    raw = vfxfile.pack_container(job.profile['id'], job.profile['abi'], m['block'], vfxfile.fxid(m['id']), m['name'], record)
+    return len(raw) <= job.profile['container']['max_bytes']
 
 
 def linked(tool, work, objects):
@@ -495,6 +516,10 @@ def record(job):
         m['cost'] = tool.cost() if isinstance(tool, Dubshift) else _cost(job)
     for i, p in enumerate(m['params']):         # no gaps in the positions: what the screen and command 0x1001 show
         p['idx'] = i
+    return _record(m, image, relocations, entries)
+
+
+def _record(m, image, relocations, entries):
     head = struct.pack('<8I', int(m['id'], 16), BLOCKS.index(m['block']), LINK_AT,
                        len(image), len(relocations), *[entries[n] - _word(LINK_AT) for n in ENTRIES])
     out = head + image + struct.pack('<%dH' % len(relocations), *relocations)

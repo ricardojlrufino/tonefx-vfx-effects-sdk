@@ -28,7 +28,8 @@ identifier, so the effect may move to another slot. A preset whose effect is mis
 Any of three ways makes the same form of `.vfx`. Nothing has to be chosen:
 
 1. **CCES** (CrossCore Embedded Studio, Analog Devices, commercial) is used when it is found: in `$CCES`, in `C:\analog\cces\*`
-   or `/opt/analog/cces/*` (the newest version), or in the `PATH`. Its code is smaller, so larger effects fit.
+   or `/opt/analog/cces/*` (the newest version), or in the `PATH`. Its code is smaller and faster (below).
+   It compiles for speed (`-O`), and for size (`-Os`) only when the result does not fit the pedal.
 2. **selache** (open) is used otherwise, and a warning says that CCES was not found. It is also used, with a warning, when CCES fails,
    for instance with an expired licence.
 3. **The Dubshift service** builds the effect when neither is installed. **It sends the source of the effect to dubshift.dev** (below).
@@ -43,8 +44,9 @@ export SELACHE=$PWD          # SELACHE_BIN if the programs are elsewhere
 selache was checked with commit `b5766fe`. It is GPL-3.0 and runs as a separate program; its run-time library, which may be linked into the
 effect, is MIT. `vfx-sdk` still uses zig for the conformance check.
 
-**CCES was not tried here.** The calls follow the packer that made the effects already heard on the pedal (CCES 3.1.0, in the firmware
-repository), and the tests run them against a stand-in. Compare the sound of a first CCES build with the selache one.
+CCES was checked with version 2.12.1 for Linux and its SHARC command-line tools, which are a separate download, in the simulator only. It needs
+a licence of Analog Devices (the evaluation one is temporary), and its agreement has terms for distributing what contains its run-time
+library: read it before publishing an effect built with it. The automatic tests run against a stand-in, so they need no licence.
 
 ### Without a compiler: the Dubshift service
 
@@ -92,20 +94,23 @@ tests of the firmware repository were run on ten templates and a tempo-synced ef
 build. Identical to this computer on both cores: gain, boost, blank, delay, gate, tremolo, and the tempo-synced effect. The others differ
 by what one wrong bit in each division gives here too: drive and wah 1e-7, eq 3e-4, reverb 4e-3 (on a loud ramp).
 
-Against selache, in the simulator with its instruction and data caches on (128 Kbit each, DDR timing, one effect alone, core 1), in cycles per block:
+**Builds of CCES** had the audio test only. All templates but `amp` and `ringmod` (10532 bytes) build, and the output is identical to this
+computer's on both cores, except wah in one of its two runs (1e-7, cause not found).
 
-| Template | Bytes, service | Bytes, selache | Cycles, service | Cycles, selache |
-|---|---|---|---|---|
-| gain | 5176 | 3012 | 2669 | 2101 |
-| boost | 5948 | 3508 | 6396 | 4765 |
-| tremolo | 5804 | 3520 | 4847 | 10298 |
-| gate | 6620 | 3984 | 4324 | 5226 |
-| drive | 6320 | 3980 | 7784 | 11765 |
-| wah | 7664 | 5432 | 9854 | 10689 |
-| eq | 8064 | 6216 | 17193 | 11655 |
-| delay | 6748 | 4368 | 9342 | 10512 |
-| reverb | 7332 | 6308 | 73728 | 78796 |
+The three compilers, in the simulator with its instruction and data caches on (128 Kbit each, DDR timing, one effect alone, core 1), in cycles per block:
 
-The slowest block took 81000 cycles; the service's deadline is at 247000. A real pedal was not measured.
+| Template | Bytes, CCES | selache | service | Cycles, CCES | selache | service |
+|---|---|---|---|---|---|---|
+| gain | 1984 | 3012 | 5176 | 637 | 2101 | 2669 |
+| boost | 2408 | 3508 | 5948 | 1699 | 4765 | 6396 |
+| tremolo | 2400 | 3520 | 5804 | 2819 | 10298 | 4847 |
+| gate | 2992 | 3984 | 6620 | 1892 | 5226 | 4324 |
+| drive | 2636 | 3980 | 6320 | 3895 | 11765 | 7784 |
+| wah | 3408 | 5432 | 7664 | 4063 | 10689 | 9854 |
+| eq | 3652 | 6216 | 8064 | 4113 | 11655 | 17193 |
+| delay | 2932 | 4368 | 6748 | 3645 | 10512 | 9342 |
+| reverb | 3512 | 6308 | 7332 | 56042 | 78796 | 73728 |
+
+The service's slowest block took 81000 cycles; its deadline is at 247000. A real pedal was not measured.
 
 **Not checked:** a real pedal, USB and SPI timing, the real load, noise when an effect is changed, the manufacturer's editor with a VFX effect in the preset.

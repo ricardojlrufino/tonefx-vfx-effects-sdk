@@ -18,8 +18,10 @@ root, bin_ = os.environ['SELACHE'], os.environ.get('SELACHE_BIN') or os.path.joi
 assert a[:5] == ['-proc', 'ADSP-SC589', '-si-revision', 'any', '-char-size-8'], a
 base = ['-proc', 'ADSP-21573']
 if '-c' in a:
-    assert '-Os' in a and '-c99' in a
-    rest = [x for x in a[5:] if x not in ('-Os', '-c99')]
+    level = [x for x in a if x in ('-O', '-Os')]
+    assert len(level) == 1 and '-c99' in a and '-no-fp-associative' in a
+    open(os.environ['STAND_LDF'] + '.levels', 'a').write(level[0] + '\n')
+    rest = [x for x in a[5:] if x not in ('-O', '-Os', '-c99', '-no-fp-associative')]
     sys.exit(subprocess.run([bin_ + '/selcc', *base, '-char-size-8', *rest, '-I', root + '/libsel/include'], env=dict(os.environ, SELCC_NO='inline_calls')).returncode)
 ldf = open('slot.ldf').read()
 assert 'libcc.dlb' in ldf and 'KEEP(slot_create., vfx_destroy., vfx_process.)' in ldf
@@ -183,6 +185,16 @@ def test_cces_is_used_when_there(tmp_path, monkeypatch, capfd, template):
     assert out['targets'][0]['ok'], out
     assert 'warning' not in capfd.readouterr().err
     assert builds.container(out['file'], TARGET) == builds.container(plain['file'], TARGET)     # the same compiler underneath
+
+
+@compiler
+@stands
+@pytest.mark.parametrize('template, levels', [('gain', ['-O']), ('ringmod', ['-O', '-Os'])])
+def test_cces_builds_for_size_only_when_speed_does_not_fit(tmp_path, monkeypatch, template, levels):
+    stand_in(monkeypatch, tmp_path)
+    monkeypatch.setenv('AMPERO2_COMPILER', 'cces')
+    assert built(tmp_path, template)['targets'][0]['ok'] == (template == 'gain')
+    assert list(dict.fromkeys((tmp_path / 'stand.ldf.levels').read_text().split())) == levels
 
 
 @compiler
