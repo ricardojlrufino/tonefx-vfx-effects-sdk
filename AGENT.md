@@ -32,7 +32,8 @@ done with the `vfx-sdk` command (add `--json` to read results). Answer in the pe
 3. **Create.** `vfx-sdk new <name> --template blank|gain|boost|wah|drive|amp|gate|eq|tremolo|ringmod|delay|reverb`, then edit `effects/<name>/effect.c`.
    Read the authoring guide first:
    https://github.com/tonefx-hub/tonefx-vfx-effects-sdk/blob/main/docs/authoring.md. The whole interface is
-   `vfx_effect.h`, the only math is `vfx_math.h`.
+   `vfx_effect.h`, the only math is `vfx_math.h`. Write the sample rate as `VFX_RATE(s->rate)`, with `s->rate = env->rate`
+   set in `init`: on a pedal it is a constant, and pedals run at 44.1 or 48 kHz. Never write either number as the rate.
 4. **Loop until green**: `vfx-sdk check <name>` (rules), `vfx-sdk build <name>` (says, per pedal, whether it fits and why
    not), `vfx-sdk test <name>` (the pedals' emulators, bit for bit). Fix the cause; never weaken a check.
 5. **Listen.** `vfx-sdk preview <name>` writes an MP3 (`--clip`, `--set Drive=70`). Give the person the file and let them

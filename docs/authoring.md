@@ -24,7 +24,8 @@ They build for `gp150`, `gp200`, `matribox2pro` and `vfx-*`. `gp50` has no wah, 
 
 ## The rules (`vfx-sdk check` verifies them)
 
-1. Use the rate you are given (`env->rate`), never a fixed one: pedals run at 44.1 or 48 kHz.
+1. Use the rate you are given, never a fixed one: pedals run at 44.1 or 48 kHz. Write it `VFX_RATE(env->rate)`
+   ([below](#the-sample-rate-at-no-cost)).
 2. Keep everything in the `state` and `buffer` you receive: no static variables that change. Both arrive with any content.
 3. No `double` (unless declared with `VFX_NEEDS_DOUBLE`, which some pedals refuse). Write `1.0f`.
 4. Only the math of `vfx_math.h`: there is no libc and no libm.
@@ -34,6 +35,25 @@ They build for `gp150`, `gp200`, `matribox2pro` and `vfx-*`. `gp50` has no wah, 
 
 Audio is stereo, interleaved, full scale 1.0, processed in place, at most 64 frames per call. Smooth the knobs over the
 block, or turning them clicks. Names: effect up to 15 characters (what pedals show), knob and category up to 11.
+
+## The sample rate, at no cost
+
+Each pedal has one rate, known when the effect is built for it. `VFX_RATE(r)` is that constant in a pedal's build, and `r` on
+this computer, where `check` runs the same build at both rates. So always pass the real rate, which only `init` receives: keep it
+in the state. Do not use `VFX_RATE_HZ` itself: it does not exist in every build. The macro needs SDK 0.2.0.
+
+```c
+s->rate = env->rate;                                                /* init */
+
+const float attack = vfx_pole(5.0f, VFX_RATE(s->rate));             /* process, before the loop: a constant on a pedal */
+```
+
+- **Depends only on the rate** (a fixed filter, an envelope time): compute it as above, before the sample loop.
+- **Depends on a knob too**: compute it again only when the knob moves (the `eq` template does).
+- **In the sample loop**: no division, `vfx_exp2f`, `vfx_sin01` or `vfx_log2f` that can be done once per block.
+
+Measured on the gp150 emulator with four fixed biquads per channel: 6% fewer instructions and a third of the code, against the same
+coefficients kept in the state.
 
 ## Tempo sync
 

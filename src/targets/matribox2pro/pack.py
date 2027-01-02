@@ -136,6 +136,7 @@ def record(job):
     defines = ['-DVFX_STATE_BYTES=%d' % d['state_size'], '-DVFX_BUFFER_BYTES=%d' % job.memory['buffer_bytes'],
                '-DVFX_NPARAMS=%d' % len(job.knobs), '-DVFX_KNOB_MAP=%s' % knob_map,
                '-DVFX_HAS_DRY=%d' % bool(d['needs'] & 1), '-DVFX_HAS_BG=%d' % bool(d['needs'] & 2),
+               '-DVFX_RATE_HZ=%d.0f' % profile['audio']['rate'],
                '-DVFX_ID=0x%08Xu' % int(manifest['id'], 16),
                '-DVFX_MENU=%d' % menu, '-DVFX_NAME=%s' % _c(manifest['name']), '-DVFX_CATEGORY=%s' % _c(category),
                '-DVFX_BLOCK=vfx_block', '-DWVFX_DESC=vfx_block']

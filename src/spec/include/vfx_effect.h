@@ -44,6 +44,15 @@ enum vfx_unit {
 #define VFX_RATE_44100    0x0001
 #define VFX_RATE_48000    0x0002
 
+/* the rate to compute with: VFX_RATE(env->rate), or VFX_RATE(s->rate) for a copy kept in the state. A build for a target
+ * with one fixed rate defines VFX_RATE_HZ, and what depends only on the rate becomes a constant; any other build (the
+ * conformance check runs one at both rates) uses the value given. Always pass the real rate */
+#ifdef VFX_RATE_HZ
+#define VFX_RATE(r)       VFX_RATE_HZ
+#else
+#define VFX_RATE(r)       (r)
+#endif
+
 /* parameter flags */
 #define VFX_TEMPO_SYNCED  0x01          /* follows the tempo while the parameter `sync_param` is on */
 #define VFX_SWITCH        0x02          /* 0 / 1 */

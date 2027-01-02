@@ -3,7 +3,7 @@
 import os
 import sys
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SPEC = os.path.join(ROOT, 'spec')                  # the pinned copy of vfx-guitar-plugin-spec (SPEC_VERSION)
